@@ -10,3 +10,6 @@
 *.jks
 release.keystore
 keystore.b64
+# Build artifacts
+*.apk
+*.aab

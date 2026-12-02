@@ -1,0 +1,61 @@
+package com.smenaday.app.core.database
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+import com.smenaday.app.core.database.dao.DayOverrideDao
+import com.smenaday.app.core.database.dao.NoteDao
+import com.smenaday.app.core.database.dao.ProfileDao
+import com.smenaday.app.core.database.dao.ProfileSettingsDao
+import com.smenaday.app.core.database.dao.ReminderDao
+import com.smenaday.app.core.database.dao.ShiftPatternDao
+import com.smenaday.app.core.database.dao.ShiftTypeDao
+import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.NoteEntity
+import com.smenaday.app.core.database.entity.ProfileEntity
+import com.smenaday.app.core.database.entity.ProfileSettingsEntity
+import com.smenaday.app.core.database.entity.ReminderEntity
+import com.smenaday.app.core.database.entity.ShiftPatternEntity
+import com.smenaday.app.core.database.entity.ShiftTypeEntity
+
+@Database(
+    entities = [
+        ProfileEntity::class,
+        ProfileSettingsEntity::class,
+        ShiftTypeEntity::class,
+        ShiftPatternEntity::class,
+        DayOverrideEntity::class,
+        NoteEntity::class,
+        ReminderEntity::class
+    ],
+    version = 1,
+    exportSchema = true
+)
+@TypeConverters(Converters::class)
+abstract class AppDatabase : RoomDatabase() {
+
+    abstract fun profileDao(): ProfileDao
+    abstract fun profileSettingsDao(): ProfileSettingsDao
+    abstract fun shiftTypeDao(): ShiftTypeDao
+    abstract fun shiftPatternDao(): ShiftPatternDao
+    abstract fun dayOverrideDao(): DayOverrideDao
+    abstract fun noteDao(): NoteDao
+    abstract fun reminderDao(): ReminderDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: AppDatabase? = null
+
+        fun getInstance(context: Context): AppDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    AppDatabase::class.java,
+                    "smenaday.db"
+                ).build().also { INSTANCE = it }
+            }
+        }
+    }
+}

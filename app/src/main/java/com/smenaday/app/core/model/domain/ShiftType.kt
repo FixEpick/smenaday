@@ -1,0 +1,31 @@
+package com.smenaday.app.core.model.domain
+
+import com.smenaday.app.core.model.NightBonusType
+import com.smenaday.app.core.model.PayMethod
+import com.smenaday.app.core.model.ShiftCategory
+
+data class ShiftType(
+    val id: Long = 0,
+    val profileId: Long,
+    val category: ShiftCategory,
+    val displayName: String,
+    val color: String,
+    val defaultStartTime: String?,
+    val defaultEndTime: String?,
+    val payMethod: PayMethod,
+    val payAmount: Double?,
+    val salaryNormHoursMonth: Int?,
+    val nightBonusType: NightBonusType,
+    val nightBonusValue: Double?,
+    val alarmMinutesBefore: Int,
+    val isPaid: Boolean,
+    val paidFixedPerDay: Boolean
+)
+
+data class ShiftPattern(
+    val id: Long = 0,
+    val profileId: Long,
+    val anchorDateUtc: Long,
+    val cycleLength: Int,
+    val sequence: String
+)

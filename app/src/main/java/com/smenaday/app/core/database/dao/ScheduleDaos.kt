@@ -1,0 +1,64 @@
+package com.smenaday.app.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.NoteEntity
+import com.smenaday.app.core.database.entity.ReminderEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface DayOverrideDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(override: DayOverrideEntity): Long
+
+    @Update
+    suspend fun update(override: DayOverrideEntity)
+
+    @Delete
+    suspend fun delete(override: DayOverrideEntity)
+
+    @Query(
+        "SELECT * FROM day_overrides WHERE profileId = :profileId " +
+            "AND dateUtc BETWEEN :startUtc AND :endUtc"
+    )
+    fun getOverridesForMonth(
+        profileId: Long,
+        startUtc: Long,
+        endUtc: Long
+    ): Flow<List<DayOverrideEntity>>
+}
+
+@Dao
+interface NoteDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(note: NoteEntity): Long
+
+    @Update
+    suspend fun update(note: NoteEntity)
+
+    @Delete
+    suspend fun delete(note: NoteEntity)
+
+    @Query("SELECT * FROM notes WHERE profileId = :profileId AND dateUtc = :dateUtc ORDER BY position")
+    fun getNotes(profileId: Long, dateUtc: Long): Flow<List<NoteEntity>>
+}
+
+@Dao
+interface ReminderDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(reminder: ReminderEntity): Long
+
+    @Update
+    suspend fun update(reminder: ReminderEntity)
+
+    @Delete
+    suspend fun delete(reminder: ReminderEntity)
+
+    @Query("SELECT * FROM reminders WHERE profileId = :profileId")
+    fun getByProfileId(profileId: Long): Flow<List<ReminderEntity>>
+}
