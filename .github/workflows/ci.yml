@@ -23,7 +23,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Unit tests + debug build (all flavors)
-        run: ./gradlew testDebugUnitTest assembleStableDebug assembleBetaDebug --no-daemon
+        run: ./gradlew testStableDebugUnitTest testBetaDebugUnitTest assembleStableDebug assembleBetaDebug --no-daemon
 
       - name: Upload debug APKs
         if: always()
