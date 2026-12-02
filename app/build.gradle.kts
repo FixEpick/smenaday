@@ -1,3 +1,6 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -13,37 +16,70 @@ android {
         applicationId = "com.smenaday.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = (project.findProperty("APP_VERSION_CODE") as String).toInt()
-        versionName = project.findProperty("APP_VERSION_NAME") as String
+        // versionName: CI передаёт VERSION_NAME (из git-тега), локально — из gradle.properties.
+        // versionCode: CI передаёт VERSION_CODE (GITHUB_RUN_NUMBER), локально — из gradle.properties.
+        versionCode = (System.getenv("VERSION_CODE")
+            ?: (project.findProperty("APP_VERSION_CODE") as String)).toInt()
+        versionName = System.getenv("VERSION_NAME")
+            ?: (project.findProperty("APP_VERSION_NAME") as String)
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
         create("release") {
-            storeFile = System.getenv("KEYSTORE_PATH")?.let { file(it) }
-                ?: file("release.keystore")
+            val keystorePath = System.getenv("KEYSTORE_PATH")
+                ?: (project.findProperty("KEYSTORE_PATH") as String?)
+                ?: "release.keystore"
+            storeFile = file(keystorePath)
             storePassword = System.getenv("KEYSTORE_PASSWORD")
+                ?: (project.findProperty("KEYSTORE_PASSWORD") as String?)
             keyAlias = System.getenv("KEY_ALIAS")
+                ?: (project.findProperty("KEY_ALIAS") as String?)
             keyPassword = System.getenv("KEY_PASSWORD")
+                ?: (project.findProperty("KEY_PASSWORD") as String?)
+        }
+    }
+
+    flavorDimensions += "channel"
+    productFlavors {
+        create("stable") {
+            dimension = "channel"
+            // applicationId = com.smenaday.app (из defaultConfig)
+            // versionNameSuffix НЕ добавляем — versionName уже содержит полную строку
+        }
+        create("beta") {
+            dimension = "channel"
+            applicationIdSuffix = ".beta" // → com.smenaday.app.beta
+            // versionNameSuffix НЕ добавляем — для беты versionName уже "1.0.0-beta.1"
         }
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
-            signingConfig = signingConfigs.getByName("release")
+            // Минификацию включим после добавления ProGuard-правил для Room/Glance/Compose.
+            // Для 1.0.0 оставляем выключенной, чтобы релиз не падал на старте.
             optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                enable = false
             }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
     buildFeatures {
         compose = true
+    }
+}
+
+tasks.withType<KotlinCompile>().configureEach {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_21)
     }
 }
 

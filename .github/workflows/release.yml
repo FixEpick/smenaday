@@ -5,44 +5,92 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: write
+
 jobs:
   release:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
         with:
-          distribution: 'temurin'
-          java-version: '21'
+          fetch-depth: 0
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - uses: gradle/actions/setup-gradle@v3
+
+      - name: Determine flavor, version and prerelease from tag
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          if [[ "$TAG" == *"-"* ]]; then
+            FLAVOR="beta"
+            PRERELEASE="true"
+          else
+            FLAVOR="stable"
+            PRERELEASE="false"
+          fi
+          CAP_FLAVOR="$(tr '[:lower:]' '[:upper:]' <<< ${FLAVOR:0:1})${FLAVOR:1}"
+          echo "flavor=$FLAVOR" >> "$GITHUB_OUTPUT"
+          echo "cap_flavor=$CAP_FLAVOR" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Tag=$TAG | Flavor=$FLAVOR | Version=$VERSION | Prerelease=$PRERELEASE"
 
       - name: Decode keystore
-        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app/release.keystore
 
-      - name: Build release APK
+      - name: Build signed release (${{ steps.meta.outputs.flavor }})
         env:
-          KEYSTORE_PATH: release.keystore
+          KEYSTORE_PATH: ${{ github.workspace }}/app/release.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
-
-      - name: Rename APK and compute SHA-256
+          VERSION_NAME: ${{ steps.meta.outputs.version }}
+          VERSION_CODE: ${{ github.run_number }}
         run: |
-          APK_NAME="smenaday-${GITHUB_REF_NAME}.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
-          sha256sum "$APK_NAME" > "$APK_NAME.sha256"
+          chmod +x ./gradlew
+          ./gradlew "assemble${{ steps.meta.outputs.cap_flavor }}Release" --no-daemon
+
+      - name: Compute SHA-256 and rename APK
+        id: sha
+        run: |
+          FLAVOR="${{ steps.meta.outputs.flavor }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          APK=$(ls app/build/outputs/apk/${FLAVOR}/release/*.apk | head -n1)
+          SHA=$(sha256sum "$APK" | awk '{print $1}')
+          FINAL="smenaday-v${VERSION}.apk"
+          cp "$APK" "$FINAL"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "file=$FINAL" >> "$GITHUB_OUTPUT"
+          echo "APK=$FINAL | SHA-256=$SHA"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            smenaday-${{ github.ref_name }}.apk
-            smenaday-${{ github.ref_name }}.apk.sha256
-          name: smenaday-${{ github.ref_name }}
+          files: ${{ steps.sha.outputs.file }}
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          generate_release_notes: true
+          body: |
+            **Канал**: `${{ steps.meta.outputs.flavor }}` 
+            **Версия**: `${{ steps.meta.outputs.version }}` 
+            **versionCode**: `${{ github.run_number }}` 
+            **SHA-256**: `${{ steps.sha.outputs.sha }}` 
+
+            **Пакеты**:
+            - Stable: `com.smenaday.app` 
+            - Beta: `com.smenaday.app.beta` (ставится рядом со stable)
+
+            Обновление через [Obtainium](https://github.com/ImranR98/Obtainium) или вручную APK.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -f app/release.keystore
