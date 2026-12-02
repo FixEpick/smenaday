@@ -1,0 +1,345 @@
+package com.smenaday.app.ui.feature.calendar.components
+
+import android.app.TimePickerDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.smenaday.app.core.domain.DateTimeConverters
+import com.smenaday.app.core.domain.EffectiveDay
+import com.smenaday.app.core.domain.WORKING_CATEGORIES
+import com.smenaday.app.core.model.ShiftCategory
+import com.smenaday.app.core.model.domain.Note
+import com.smenaday.app.core.model.domain.ShiftType
+import com.smenaday.app.ui.feature.calendar.CalendarViewModel
+import com.smenaday.app.ui.feature.calendar.DaySheetState
+import com.smenaday.app.ui.theme.ShiftColors
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.TextStyle
+import java.util.Locale
+
+private const val MAX_NOTES = 3
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DayBottomSheet(
+    state: DaySheetState,
+    shiftTypes: List<ShiftType>,
+    viewModel: CalendarViewModel,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState()
+    val context = LocalContext.current
+    val date = state.date
+
+    // Локальное UI-состояние, синхронизируемое с потоком БД
+    var selectedCategory by remember(state.effective?.category) {
+        mutableStateOf(state.effective?.category)
+    }
+    var customTimeEnabled by remember(state.override?.customStartTime) {
+        mutableStateOf(state.override?.customStartTime != null)
+    }
+    var customStart by remember(state.override?.customStartTime) {
+        mutableStateOf(state.override?.customStartTime)
+    }
+    var customEnd by remember(state.override?.customEndTime) {
+        mutableStateOf(state.override?.customEndTime)
+    }
+    var alarmByRule by remember(state.override?.manualAlarmTime) {
+        mutableStateOf(state.override?.manualAlarmTime == null)
+    }
+    var newNoteText by remember { mutableStateOf("") }
+    val noteTexts = remember(state.notes.map { it.id to it.text }) {
+        state.notes.associate { it.id to it.text }.toMutableMap()
+    }
+
+    val selectedShiftType = shiftTypes.firstOrNull { it.category == selectedCategory }
+    val isWorking = selectedCategory in WORKING_CATEGORIES
+    val defaultStart = selectedShiftType?.defaultStartTime
+    val defaultEnd = selectedShiftType?.defaultEndTime
+    val shownStart = if (customTimeEnabled) customStart else defaultStart
+    val shownEnd = if (customTimeEnabled) customEnd else defaultEnd
+
+    fun pickTime(initial: String?, onPicked: (String) -> Unit) {
+        val parsed = DateTimeConverters.parseTime(initial) ?: LocalTime.of(8, 0)
+        TimePickerDialog(
+            context,
+            { _, hour, minute -> onPicked(String.format(Locale.US, "%02d:%02d", hour, minute)) },
+            parsed.hour, parsed.minute, true
+        ).show()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            // Заголовок
+            Text(
+                text = formatDateRu(date),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Текущий тип: ${categoryLabel(state.effective?.category)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            // Выбор типа смены — чипы
+            Text("Тип дня", style = MaterialTheme.typography.titleSmall)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ShiftCategory.entries.forEach { category ->
+                    val selected = category == selectedCategory
+                    val color = ShiftColors.forCategory(category)
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            selectedCategory = category
+                            viewModel.onShiftSelected(date, category)
+                        },
+                        label = { Text(categoryLabel(category)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = color.copy(alpha = 0.25f),
+                            selectedLabelColor = color
+                        ),
+                        leadingIcon = {
+                            Box(
+                                modifier = Modifier
+                                    .width(10.dp)
+                                    .height(10.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) color else color.copy(alpha = 0.4f))
+                            )
+                        }
+                    )
+                }
+            }
+
+            // Время смены (только для рабочих типов)
+            if (isWorking) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Время: ${shownStart ?: "--:--"} - ${shownEnd ?: "--:--"}")
+                        Text(
+                            text = if (customTimeEnabled) "Своё время" else "По умолчанию",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Своё время", style = MaterialTheme.typography.bodySmall)
+                        Switch(
+                            checked = customTimeEnabled,
+                            onCheckedChange = { enabled ->
+                                customTimeEnabled = enabled
+                                if (!enabled) {
+                                    viewModel.onTimeCustomized(date, null, null)
+                                }
+                            }
+                        )
+                    }
+                }
+                if (customTimeEnabled) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            pickTime(customStart ?: defaultStart) { t ->
+                                customStart = t
+                                viewModel.onTimeCustomized(date, t, customEnd ?: defaultEnd)
+                            }
+                        }) { Text("Начало: ${customStart ?: "--:--"}") }
+                        OutlinedButton(onClick = {
+                            pickTime(customEnd ?: defaultEnd) { t ->
+                                customEnd = t
+                                viewModel.onTimeCustomized(date, customStart ?: defaultStart, t)
+                            }
+                        }) { Text("Конец: ${customEnd ?: "--:--"}") }
+                    }
+                }
+            }
+
+            // Будильник
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Будильник")
+                    Text(
+                        text = if (alarmByRule) "По правилу (за ${selectedShiftType?.alarmMinutesBefore ?: 60} мин)"
+                        else "Свой: ${state.override?.manualAlarmTime ?: "--:--"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("По правилу", style = MaterialTheme.typography.bodySmall)
+                    Switch(
+                        checked = alarmByRule,
+                        onCheckedChange = { byRule ->
+                            alarmByRule = byRule
+                            viewModel.onAlarmSet(date, if (byRule) null else state.override?.manualAlarmTime)
+                        }
+                    )
+                }
+            }
+            if (!alarmByRule) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(onClick = {
+                        pickTime(state.override?.manualAlarmTime) { t ->
+                            viewModel.onAlarmSet(date, t)
+                        }
+                    }) { Text("Время: ${state.override?.manualAlarmTime ?: "--:--"}") }
+                    if (state.override?.manualAlarmTime != null) {
+                        TextButton(onClick = { viewModel.onAlarmSet(date, null) }) {
+                            Text("Убрать")
+                        }
+                    }
+                }
+            }
+
+            // Заметки (до 3)
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            Text("Заметки", style = MaterialTheme.typography.titleSmall)
+            state.notes.forEach { note ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = noteTexts[note.id] ?: note.text,
+                        onValueChange = { text ->
+                            noteTexts[note.id] = text
+                            viewModel.onNoteTextChanged(note, text)
+                        },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true
+                    )
+                    IconButton(onClick = { viewModel.onNoteDeleted(note) }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Удалить заметку")
+                    }
+                }
+            }
+            if (state.notes.size < MAX_NOTES) {
+                TextButton(onClick = {
+                    if (newNoteText.isNotBlank()) {
+                        viewModel.onNoteAdded(date, newNoteText.trim())
+                        newNoteText = ""
+                    }
+                }) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Text("Добавить заметку")
+                }
+                OutlinedTextField(
+                    value = newNoteText,
+                    onValueChange = { newNoteText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Текст заметки") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
+                )
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            // Кнопки внизу
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (state.override != null) {
+                    OutlinedButton(
+                        onClick = { viewModel.onResetToCycleClicked(date) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Сбросить к циклу") }
+                }
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Готово") }
+            }
+        }
+    }
+}
+
+private fun formatDateRu(date: LocalDate): String {
+    val day = date.dayOfMonth
+    val month = date.month.getDisplayName(TextStyle.FULL, Locale("ru"))
+    return "$day $month ${date.year}"
+}
+
+private fun categoryLabel(category: ShiftCategory?): String = when (category) {
+    ShiftCategory.DAY -> "День"
+    ShiftCategory.NIGHT -> "Ночь"
+    ShiftCategory.PART_TIME -> "Подработка"
+    ShiftCategory.OFF -> "Выходной"
+    ShiftCategory.VACATION -> "Отпуск"
+    ShiftCategory.SICK -> "Больничный"
+    ShiftCategory.STUDY -> "Учёба"
+    ShiftCategory.MATERNITY -> "Декрет"
+    ShiftCategory.TIME_OFF -> "Отгул"
+    null -> "—"
+}

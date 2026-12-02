@@ -1,0 +1,73 @@
+package com.smenaday.app.ui.navigation
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.smenaday.app.ui.feature.calendar.CalendarScreen
+import com.smenaday.app.ui.feature.calendar.CalendarViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+private const val TAB_CALENDAR = 0
+private const val TAB_STATS = 1
+private const val TAB_SETTINGS = 2
+
+@Composable
+fun MainScreen(viewModel: CalendarViewModel = viewModel()) {
+    var selectedTab by rememberSaveable { mutableIntStateOf(TAB_CALENDAR) }
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = selectedTab == TAB_CALENDAR,
+                    onClick = { selectedTab = TAB_CALENDAR },
+                    icon = { Icon(Icons.Default.DateRange, contentDescription = "Календарь") },
+                    label = { Text("Календарь") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == TAB_STATS,
+                    onClick = { selectedTab = TAB_STATS },
+                    icon = { Icon(Icons.Default.List, contentDescription = "Статистика") },
+                    label = { Text("Статистика") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == TAB_SETTINGS,
+                    onClick = { selectedTab = TAB_SETTINGS },
+                    icon = { Icon(Icons.Default.Settings, contentDescription = "Настройки") },
+                    label = { Text("Настройки") }
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            when (selectedTab) {
+                TAB_CALENDAR -> CalendarScreen(viewModel)
+                TAB_STATS -> StubScreen("Статистика")
+                TAB_SETTINGS -> StubScreen("Настройки")
+            }
+        }
+    }
+}
+
+@Composable
+private fun StubScreen(title: String) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text("$title — в разработке")
+    }
+}
