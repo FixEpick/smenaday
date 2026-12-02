@@ -428,9 +428,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     private fun buildUiState(month: YearMonth, c: CalendarCache?): CalendarUiState {
         if (c == null) return CalendarUiState(isLoading = true)
-        val monthName = month.month.getDisplayName(TextStyle.FULL, Locale("ru"))
-            .replaceFirstChar { it.titlecase(Locale("ru")) }
-        val title = "$monthName ${month.year}"
+        val title = "${monthNameRu(month.month)} ${month.year}"
 
         val now = LocalDateTime.now()
         val (current, next) = CurrentShiftResolver.getCurrentAndNext(
@@ -446,6 +444,21 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             todayInfo = formatShiftInfo("Сегодня", current),
             nextInfo = formatShiftInfo("Далее", next)
         )
+    }
+
+    private fun monthNameRu(month: java.time.Month): String = when (month) {
+        java.time.Month.JANUARY -> "Январь"
+        java.time.Month.FEBRUARY -> "Февраль"
+        java.time.Month.MARCH -> "Март"
+        java.time.Month.APRIL -> "Апрель"
+        java.time.Month.MAY -> "Май"
+        java.time.Month.JUNE -> "Июнь"
+        java.time.Month.JULY -> "Июль"
+        java.time.Month.AUGUST -> "Август"
+        java.time.Month.SEPTEMBER -> "Сентябрь"
+        java.time.Month.OCTOBER -> "Октябрь"
+        java.time.Month.NOVEMBER -> "Ноябрь"
+        java.time.Month.DECEMBER -> "Декабрь"
     }
 
     private fun formatShiftInfo(prefix: String, eff: EffectiveDay?): String {

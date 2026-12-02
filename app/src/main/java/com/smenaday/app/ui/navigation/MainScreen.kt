@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.smenaday.app.ui.feature.calendar.CalendarScreen
 import com.smenaday.app.ui.feature.calendar.CalendarViewModel
+import com.smenaday.app.ui.feature.stats.StatsScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 private const val TAB_CALENDAR = 0
@@ -58,7 +59,7 @@ fun MainScreen(viewModel: CalendarViewModel = viewModel()) {
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             when (selectedTab) {
                 TAB_CALENDAR -> CalendarScreen(viewModel)
-                TAB_STATS -> StubScreen("Статистика")
+                TAB_STATS -> StatsScreen()
                 TAB_SETTINGS -> StubScreen("Настройки")
             }
         }
