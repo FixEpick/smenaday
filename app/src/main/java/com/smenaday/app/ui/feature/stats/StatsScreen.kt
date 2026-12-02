@@ -28,11 +28,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.smenaday.app.R
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.ui.theme.ShiftColors
+import com.smenaday.app.ui.util.monthNameOblique
+import com.smenaday.app.ui.util.monthTitle
 import java.util.Locale
 
 @Composable
@@ -51,7 +56,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Предыдущий месяц")
             }
             Text(
-                text = state.monthTitle.ifEmpty { " " },
+                text = state.month?.let { monthTitle(it, LocalConfiguration.current.locales[0]) } ?: " ",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
@@ -84,7 +89,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "На руки",
+                            text = stringResource(R.string.net_pay),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -97,7 +102,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Грязными", style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.gross_pay), style = MaterialTheme.typography.bodySmall)
                                 Text(
                                     formatMoney(state.grossPay, state.currency),
                                     style = MaterialTheme.typography.bodyLarge,
@@ -105,7 +110,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("НДФЛ", style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.tax), style = MaterialTheme.typography.bodySmall)
                                 Text(
                                     formatMoney(state.tax, state.currency),
                                     style = MaterialTheme.typography.bodyLarge,
@@ -124,17 +129,17 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StatTile(
-                        title = "Часов",
+                        title = stringResource(R.string.hours),
                         value = "${state.totalHours.toInt()}",
                         modifier = Modifier.weight(1f)
                     )
                     StatTile(
-                        title = "Ночных",
+                        title = stringResource(R.string.night_hours),
                         value = "${state.nightHours.toInt()}",
                         modifier = Modifier.weight(1f)
                     )
                     StatTile(
-                        title = "Переработка",
+                        title = stringResource(R.string.overtime),
                         value = "${state.overtimeHours.toInt()}",
                         highlight = state.overtimeHours > 0,
                         modifier = Modifier.weight(1f)
@@ -146,7 +151,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
             if (state.categories.isNotEmpty()) {
                 item {
                     Text(
-                        text = "По типам смен",
+                        text = stringResource(R.string.by_shift_type),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 8.dp)
@@ -166,7 +171,14 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                     )
                 ) {
                     Text(
-                        text = state.forecastText,
+                        text = stringResource(
+                            R.string.forecast_text,
+                            state.forecastMonth?.let {
+                                monthNameOblique(it, LocalConfiguration.current.locales[0])
+                            } ?: "",
+                            state.forecastHours.toInt(),
+                            formatMoney(state.forecastNetPay, state.currency)
+                        ),
                         modifier = Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodyLarge
                     )
@@ -227,8 +239,9 @@ private fun CategoryRow(cat: CategoryStats, currency: String) {
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(categoryLabel(cat.category), style = MaterialTheme.typography.bodyLarge)
+            // categoryLabel — @Composable ниже
             Text(
-                "${cat.shifts} см., ${cat.hours.toInt()} ч.",
+                "${cat.shifts} ${stringResource(R.string.shifts_short)} ${cat.hours.toInt()} ${stringResource(R.string.hours_short)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -243,18 +256,19 @@ private fun CategoryRow(cat: CategoryStats, currency: String) {
 
 private fun formatMoney(value: Double, currency: String): String {
     val rounded = kotlin.math.round(value).toLong()
-    val formatted = String.format(Locale("ru"), "%,d", rounded).replace(',', ' ')
+    val formatted = String.format(Locale.getDefault(), "%,d", rounded).replace(',', ' ')
     return "$formatted $currency"
 }
 
+@Composable
 private fun categoryLabel(category: ShiftCategory): String = when (category) {
-    ShiftCategory.DAY -> "День"
-    ShiftCategory.NIGHT -> "Ночь"
-    ShiftCategory.PART_TIME -> "Подработка"
-    ShiftCategory.OFF -> "Выходной"
-    ShiftCategory.VACATION -> "Отпуск"
-    ShiftCategory.SICK -> "Больничный"
-    ShiftCategory.STUDY -> "Учёба"
-    ShiftCategory.MATERNITY -> "Декрет"
-    ShiftCategory.TIME_OFF -> "Отгул"
+    ShiftCategory.DAY -> stringResource(R.string.cat_day)
+    ShiftCategory.NIGHT -> stringResource(R.string.cat_night)
+    ShiftCategory.PART_TIME -> stringResource(R.string.cat_part_time)
+    ShiftCategory.OFF -> stringResource(R.string.cat_off)
+    ShiftCategory.VACATION -> stringResource(R.string.cat_vacation)
+    ShiftCategory.SICK -> stringResource(R.string.cat_sick)
+    ShiftCategory.STUDY -> stringResource(R.string.cat_study)
+    ShiftCategory.MATERNITY -> stringResource(R.string.cat_maternity)
+    ShiftCategory.TIME_OFF -> stringResource(R.string.cat_time_off)
 }

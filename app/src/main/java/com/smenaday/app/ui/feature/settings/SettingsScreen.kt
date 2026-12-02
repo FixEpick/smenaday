@@ -1,0 +1,361 @@
+package com.smenaday.app.ui.feature.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.smenaday.app.R
+import com.smenaday.app.core.datastore.AppLanguage
+import com.smenaday.app.core.datastore.ThemeMode
+
+private enum class SettingsPage { MAIN, SHIFT_TYPES }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
+    val state by viewModel.uiState.collectAsState()
+    var page by remember { mutableStateOf(SettingsPage.MAIN) }
+    var showProfileDialog by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        when (page) {
+                            SettingsPage.MAIN -> stringResource(R.string.settings_title)
+                            SettingsPage.SHIFT_TYPES -> stringResource(R.string.shift_types_title)
+                        }
+                    )
+                },
+                navigationIcon = {
+                    if (page == SettingsPage.SHIFT_TYPES) {
+                        IconButton(onClick = { page = SettingsPage.MAIN }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (page) {
+                SettingsPage.MAIN -> MainSettingsContent(
+                    state = state,
+                    viewModel = viewModel,
+                    onShiftTypesClick = { page = SettingsPage.SHIFT_TYPES },
+                    onProfileClick = { showProfileDialog = true }
+                )
+                SettingsPage.SHIFT_TYPES -> ShiftTypesContent(
+                    shiftTypes = state.shiftTypes,
+                    onUpdate = viewModel::updateShiftType
+                )
+            }
+        }
+    }
+
+    if (showProfileDialog) {
+        ProfileNameDialog(
+            currentName = state.profileName,
+            onConfirm = {
+                viewModel.updateProfileName(it)
+                showProfileDialog = false
+            },
+            onDismiss = { showProfileDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun MainSettingsContent(
+    state: SettingsUiState,
+    viewModel: SettingsViewModel,
+    onShiftTypesClick: () -> Unit,
+    onProfileClick: () -> Unit
+) {
+    // Внешний вид
+    SettingsSection(stringResource(R.string.section_appearance)) {
+        ThemeSelector(
+            selected = state.themeMode,
+            onSelect = viewModel::setThemeMode
+        )
+        SettingSwitchRow(
+            title = stringResource(R.string.dynamic_color),
+            checked = state.dynamicColor,
+            onCheckedChange = viewModel::setDynamicColor
+        )
+        LanguageSelector(
+            selected = state.language,
+            onSelect = viewModel::setLanguage
+        )
+    }
+
+    // Профиль
+    SettingsSection(stringResource(R.string.section_profile)) {
+        SettingClickableRow(
+            title = stringResource(R.string.profile_name),
+            value = state.profileName.ifEmpty { stringResource(R.string.not_set) },
+            onClick = onProfileClick
+        )
+    }
+
+    // Смены
+    SettingsSection(stringResource(R.string.section_shifts)) {
+        SettingClickableRow(
+            title = stringResource(R.string.shift_types),
+            value = "",
+            onClick = onShiftTypesClick
+        )
+        SettingClickableRow(
+            title = stringResource(R.string.schedule_settings),
+            value = stringResource(R.string.coming_soon),
+            onClick = {},
+            enabled = false
+        )
+    }
+
+    // Валюта и налоги
+    SettingsSection(stringResource(R.string.section_currency_tax)) {
+        CurrencyTaxEditor(
+            currency = state.currencySymbol,
+            taxPercent = state.taxPercent,
+            onCurrencyChange = viewModel::updateCurrencySymbol,
+            onTaxChange = viewModel::updateTaxPercent
+        )
+    }
+
+    // О приложении
+    SettingsSection(stringResource(R.string.section_about)) {
+        SettingInfoRow(
+            title = stringResource(R.string.version),
+            value = state.versionName
+        )
+    }
+}
+
+@Composable
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+    Column {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(4.dp)) { content() }
+        }
+    }
+}
+
+@Composable
+private fun ThemeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+    Column(modifier = Modifier.padding(12.dp)) {
+        Text(stringResource(R.string.theme), style = MaterialTheme.typography.bodyLarge)
+        ThemeMode.entries.forEach { mode ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelect(mode) }
+                    .padding(vertical = 4.dp)
+            ) {
+                RadioButton(selected = mode == selected, onClick = { onSelect(mode) })
+                Text(
+                    when (mode) {
+                        ThemeMode.SYSTEM -> stringResource(R.string.theme_system)
+                        ThemeMode.LIGHT -> stringResource(R.string.theme_light)
+                        ThemeMode.DARK -> stringResource(R.string.theme_dark)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguageSelector(selected: AppLanguage, onSelect: (AppLanguage) -> Unit) {
+    Column(modifier = Modifier.padding(12.dp)) {
+        Text(stringResource(R.string.language), style = MaterialTheme.typography.bodyLarge)
+        AppLanguage.entries.forEach { lang ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelect(lang) }
+                    .padding(vertical = 4.dp)
+            ) {
+                RadioButton(selected = lang == selected, onClick = { onSelect(lang) })
+                Text(
+                    when (lang) {
+                        AppLanguage.SYSTEM -> stringResource(R.string.lang_system)
+                        AppLanguage.RU -> stringResource(R.string.lang_ru)
+                        AppLanguage.EN -> stringResource(R.string.lang_en)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingClickableRow(
+    title: String,
+    value: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (value.isNotEmpty()) {
+                Text(
+                    value,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
+            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+        )
+    }
+}
+
+@Composable
+private fun SettingInfoRow(title: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, modifier = Modifier.weight(1f))
+        Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun CurrencyTaxEditor(
+    currency: String,
+    taxPercent: String,
+    onCurrencyChange: (String) -> Unit,
+    onTaxChange: (String) -> Unit
+) {
+    var currencyText by remember(currency) { mutableStateOf(currency) }
+    var taxText by remember(taxPercent) { mutableStateOf(taxPercent) }
+
+    Column(modifier = Modifier.padding(12.dp)) {
+        OutlinedTextField(
+            value = currencyText,
+            onValueChange = {
+                currencyText = it
+                if (it.length <= 4) onCurrencyChange(it)
+            },
+            label = { Text(stringResource(R.string.currency_symbol)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = taxText,
+            onValueChange = {
+                taxText = it.filter { c -> c.isDigit() || c == '.' }
+                onTaxChange(taxText)
+            },
+            label = { Text(stringResource(R.string.tax_percent)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun ProfileNameDialog(
+    currentName: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var text by remember { mutableStateOf(currentName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.profile_name)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(text) }) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        }
+    )
+}

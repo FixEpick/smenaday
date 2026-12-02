@@ -33,10 +33,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.smenaday.app.R
+import com.smenaday.app.core.domain.DateTimeConverters
+import com.smenaday.app.core.domain.EffectiveDay
+import com.smenaday.app.ui.util.categoryLabel
+import com.smenaday.app.ui.util.monthTitle
 import kotlinx.coroutines.launch
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.ui.feature.calendar.components.DayBottomSheet
@@ -74,7 +81,7 @@ fun CalendarScreen(viewModel: CalendarViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = uiState.monthTitle.ifEmpty { " " },
+                text = uiState.month?.let { monthTitle(it, LocalConfiguration.current.locales[0]) } ?: " ",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
@@ -83,7 +90,7 @@ fun CalendarScreen(viewModel: CalendarViewModel) {
                 viewModel.selectToday()
                 coroutineScope.launch { pagerState.animateScrollToPage(PAGER_CENTER) }
             }) {
-                Text("Сегодня")
+                Text(stringResource(R.string.today))
             }
         }
 
@@ -98,11 +105,11 @@ fun CalendarScreen(viewModel: CalendarViewModel) {
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
                 Text(
-                    text = uiState.todayInfo.ifEmpty { "Сегодня: ..." },
+                    text = shiftLine(stringResource(R.string.today_prefix), uiState.currentShift),
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Text(
-                    text = uiState.nextInfo.ifEmpty { "Далее: ..." },
+                    text = shiftLine(stringResource(R.string.next_prefix), uiState.nextShift),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -115,9 +122,12 @@ fun CalendarScreen(viewModel: CalendarViewModel) {
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
-            listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach { d ->
+            listOf(
+                R.string.wd_mon, R.string.wd_tue, R.string.wd_wed, R.string.wd_thu,
+                R.string.wd_fri, R.string.wd_sat, R.string.wd_sun
+            ).forEach { d ->
                 Text(
-                    text = d,
+                    text = stringResource(d),
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelMedium,
@@ -128,7 +138,7 @@ fun CalendarScreen(viewModel: CalendarViewModel) {
 
         if (uiState.isLoading || cache == null) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Загрузка...")
+                Text(stringResource(R.string.loading))
             }
         } else {
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
@@ -167,8 +177,20 @@ fun CalendarScreen(viewModel: CalendarViewModel) {
 }
 
 @Composable
+private fun shiftLine(prefix: String, eff: EffectiveDay?): String {
+    if (eff == null || !eff.isWorking) {
+        return "$prefix: ${stringResource(R.string.no_shift)}"
+    }
+    val start = eff.startTime?.let(DateTimeConverters::formatTime) ?: "--:--"
+    val end = eff.endTime?.let(DateTimeConverters::formatTime) ?: "--:--"
+    return stringResource(R.string.shift_time_range, prefix, categoryLabel(eff.category), "$start - $end")
+}
+
+@Composable
 private fun DayCellView(cell: DayCell, onClick: () -> Unit) {
-    val categoryColor = cell.effective?.let {
+    val categoryColor = cell.colorHex?.let { hex ->
+        runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+    } ?: cell.effective?.let {
         ShiftColors.forCategory(it.category)
     }
     val background = when {
@@ -216,9 +238,10 @@ private fun DayCellView(cell: DayCell, onClick: () -> Unit) {
                         .clip(CircleShape)
                         .background(
                             if (cell.effective.isWorking) {
-                                ShiftColors.forCategory(cell.effective.category)
+                                categoryColor ?: ShiftColors.forCategory(cell.effective.category)
                             } else {
-                                ShiftColors.forCategory(cell.effective.category).copy(alpha = 0.6f)
+                                (categoryColor ?: ShiftColors.forCategory(cell.effective.category))
+                                    .copy(alpha = 0.6f)
                             }
                         )
                 )

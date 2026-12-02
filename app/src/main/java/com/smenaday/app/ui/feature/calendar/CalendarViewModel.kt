@@ -44,9 +44,9 @@ import java.util.Locale
 
 data class CalendarUiState(
     val isLoading: Boolean = true,
-    val monthTitle: String = "",
-    val todayInfo: String = "",
-    val nextInfo: String = ""
+    val month: YearMonth? = null,
+    val currentShift: EffectiveDay? = null,
+    val nextShift: EffectiveDay? = null
 )
 
 /** Кэш доменных данных для построения сетки месяца. */
@@ -65,7 +65,8 @@ data class DayCell(
     val isToday: Boolean,
     val isWeekend: Boolean,
     val inCurrentMonth: Boolean,
-    val hasNotes: Boolean = false
+    val hasNotes: Boolean = false,
+    val colorHex: String? = null
 )
 
 /** Состояние нижнего меню для выбранного дня. */
@@ -396,6 +397,9 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 overrides = c.overrides,
                 shiftTypes = c.shiftTypes
             )
+            val typeColor = effective?.shiftTypeId?.let { id ->
+                c.shiftTypes.firstOrNull { it.id == id }?.color
+            }
             cells += DayCell(
                 date = date,
                 dayOfMonth = d,
@@ -403,7 +407,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 isToday = date == today,
                 isWeekend = date.dayOfWeek.value >= 6,
                 inCurrentMonth = true,
-                hasNotes = !c.notes[date].isNullOrEmpty()
+                hasNotes = !c.notes[date].isNullOrEmpty(),
+                colorHex = typeColor
             )
         }
         // Хвост до кратного 7
@@ -428,7 +433,6 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     private fun buildUiState(month: YearMonth, c: CalendarCache?): CalendarUiState {
         if (c == null) return CalendarUiState(isLoading = true)
-        val title = "${monthNameRu(month.month)} ${month.year}"
 
         val now = LocalDateTime.now()
         val (current, next) = CurrentShiftResolver.getCurrentAndNext(
@@ -440,32 +444,10 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         )
         return CalendarUiState(
             isLoading = false,
-            monthTitle = title,
-            todayInfo = formatShiftInfo("Сегодня", current),
-            nextInfo = formatShiftInfo("Далее", next)
+            month = month,
+            currentShift = current,
+            nextShift = next
         )
-    }
-
-    private fun monthNameRu(month: java.time.Month): String = when (month) {
-        java.time.Month.JANUARY -> "Январь"
-        java.time.Month.FEBRUARY -> "Февраль"
-        java.time.Month.MARCH -> "Март"
-        java.time.Month.APRIL -> "Апрель"
-        java.time.Month.MAY -> "Май"
-        java.time.Month.JUNE -> "Июнь"
-        java.time.Month.JULY -> "Июль"
-        java.time.Month.AUGUST -> "Август"
-        java.time.Month.SEPTEMBER -> "Сентябрь"
-        java.time.Month.OCTOBER -> "Октябрь"
-        java.time.Month.NOVEMBER -> "Ноябрь"
-        java.time.Month.DECEMBER -> "Декабрь"
-    }
-
-    private fun formatShiftInfo(prefix: String, eff: EffectiveDay?): String {
-        if (eff == null || !eff.isWorking) return "$prefix: нет смены"
-        val start = eff.startTime?.let(DateTimeConverters::formatTime) ?: "--:--"
-        val end = eff.endTime?.let(DateTimeConverters::formatTime) ?: "--:--"
-        return "$prefix: ${categoryLabel(eff.category)} ($start - $end)"
     }
 
     private fun categoryLabel(category: ShiftCategory): String = when (category) {
@@ -524,6 +506,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     private suspend fun seedShiftTypes(profileId: Long) {
         data class Seed(
             val category: ShiftCategory,
+            val colorHex: String,
             val start: String?,
             val end: String?,
             val payMethod: PayMethod,
@@ -533,16 +516,16 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             val isPaid: Boolean = false
         )
         val seeds = listOf(
-            Seed(ShiftCategory.DAY, "08:00", "20:00", PayMethod.HOURLY, 500.0),
-            Seed(ShiftCategory.NIGHT, "20:00", "08:00", PayMethod.HOURLY, 600.0,
+            Seed(ShiftCategory.DAY, "#2196F3", "08:00", "20:00", PayMethod.HOURLY, 500.0),
+            Seed(ShiftCategory.NIGHT, "#9C27B0", "20:00", "08:00", PayMethod.HOURLY, 600.0,
                 NightBonusType.PERCENT, 20.0),
-            Seed(ShiftCategory.PART_TIME, "10:00", "14:00", PayMethod.HOURLY, 300.0),
-            Seed(ShiftCategory.OFF, null, null, PayMethod.NONE, null, isPaid = true),
-            Seed(ShiftCategory.VACATION, null, null, PayMethod.NONE, null, isPaid = true),
-            Seed(ShiftCategory.SICK, null, null, PayMethod.NONE, null, isPaid = true),
-            Seed(ShiftCategory.STUDY, null, null, PayMethod.NONE, null),
-            Seed(ShiftCategory.MATERNITY, null, null, PayMethod.NONE, null, isPaid = true),
-            Seed(ShiftCategory.TIME_OFF, null, null, PayMethod.NONE, null)
+            Seed(ShiftCategory.PART_TIME, "#00BCD4", "10:00", "14:00", PayMethod.HOURLY, 300.0),
+            Seed(ShiftCategory.OFF, "#9E9E9E", null, null, PayMethod.NONE, null, isPaid = true),
+            Seed(ShiftCategory.VACATION, "#4CAF50", null, null, PayMethod.NONE, null, isPaid = true),
+            Seed(ShiftCategory.SICK, "#FF9800", null, null, PayMethod.NONE, null, isPaid = true),
+            Seed(ShiftCategory.STUDY, "#3F51B5", null, null, PayMethod.NONE, null),
+            Seed(ShiftCategory.MATERNITY, "#E91E63", null, null, PayMethod.NONE, null, isPaid = true),
+            Seed(ShiftCategory.TIME_OFF, "#795548", null, null, PayMethod.NONE, null)
         )
         seeds.forEach { s ->
             db.shiftTypeDao().insert(
@@ -550,7 +533,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     profileId = profileId,
                     category = s.category,
                     displayName = categoryLabel(s.category),
-                    color = "#FFFFFF",
+                    color = s.colorHex,
                     defaultStartTime = s.start,
                     defaultEndTime = s.end,
                     payMethod = s.payMethod,

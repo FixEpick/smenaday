@@ -19,8 +19,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.smenaday.app.R
 import com.smenaday.app.ui.feature.calendar.CalendarScreen
 import com.smenaday.app.ui.feature.calendar.CalendarViewModel
+import com.smenaday.app.ui.feature.settings.SettingsScreen
 import com.smenaday.app.ui.feature.stats.StatsScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -39,19 +42,19 @@ fun MainScreen(viewModel: CalendarViewModel = viewModel()) {
                     selected = selectedTab == TAB_CALENDAR,
                     onClick = { selectedTab = TAB_CALENDAR },
                     icon = { Icon(Icons.Default.DateRange, contentDescription = "Календарь") },
-                    label = { Text("Календарь") }
+                    label = { Text(stringResource(R.string.tab_calendar)) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == TAB_STATS,
                     onClick = { selectedTab = TAB_STATS },
                     icon = { Icon(Icons.Default.List, contentDescription = "Статистика") },
-                    label = { Text("Статистика") }
+                    label = { Text(stringResource(R.string.tab_stats)) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == TAB_SETTINGS,
                     onClick = { selectedTab = TAB_SETTINGS },
                     icon = { Icon(Icons.Default.Settings, contentDescription = "Настройки") },
-                    label = { Text("Настройки") }
+                    label = { Text(stringResource(R.string.tab_settings)) }
                 )
             }
         }
@@ -60,7 +63,7 @@ fun MainScreen(viewModel: CalendarViewModel = viewModel()) {
             when (selectedTab) {
                 TAB_CALENDAR -> CalendarScreen(viewModel)
                 TAB_STATS -> StatsScreen()
-                TAB_SETTINGS -> StubScreen("Настройки")
+                TAB_SETTINGS -> SettingsScreen()
             }
         }
     }

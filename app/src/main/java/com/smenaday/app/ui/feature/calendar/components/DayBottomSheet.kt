@@ -42,10 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.smenaday.app.R
 import com.smenaday.app.core.domain.DateTimeConverters
 import com.smenaday.app.core.domain.EffectiveDay
 import com.smenaday.app.core.domain.WORKING_CATEGORIES
@@ -55,9 +58,10 @@ import com.smenaday.app.core.model.domain.ShiftType
 import com.smenaday.app.ui.feature.calendar.CalendarViewModel
 import com.smenaday.app.ui.feature.calendar.DaySheetState
 import com.smenaday.app.ui.theme.ShiftColors
+import com.smenaday.app.ui.util.categoryLabel
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.TextStyle
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val MAX_NOTES = 3
@@ -123,19 +127,22 @@ fun DayBottomSheet(
         ) {
             // Заголовок
             Text(
-                text = formatDateRu(date),
+                text = formatDateRu(date, LocalConfiguration.current.locales[0]),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Текущий тип: ${categoryLabel(state.effective?.category)}",
+                text = stringResource(
+                    R.string.current_type,
+                    state.effective?.category?.let { categoryLabel(it) } ?: "—"
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             // Выбор типа смены — чипы
-            Text("Тип дня", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.day_type), style = MaterialTheme.typography.titleSmall)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -178,15 +185,15 @@ fun DayBottomSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Время: ${shownStart ?: "--:--"} - ${shownEnd ?: "--:--"}")
+                        Text(stringResource(R.string.time_label, shownStart ?: "--:--", shownEnd ?: "--:--"))
                         Text(
-                            text = if (customTimeEnabled) "Своё время" else "По умолчанию",
+                            text = if (customTimeEnabled) stringResource(R.string.custom_time) else stringResource(R.string.by_default),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Своё время", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.custom_time), style = MaterialTheme.typography.bodySmall)
                         Switch(
                             checked = customTimeEnabled,
                             onCheckedChange = { enabled ->
@@ -205,13 +212,13 @@ fun DayBottomSheet(
                                 customStart = t
                                 viewModel.onTimeCustomized(date, t, customEnd ?: defaultEnd)
                             }
-                        }) { Text("Начало: ${customStart ?: "--:--"}") }
+                        }) { Text(stringResource(R.string.start_btn, customStart ?: "--:--")) }
                         OutlinedButton(onClick = {
                             pickTime(customEnd ?: defaultEnd) { t ->
                                 customEnd = t
                                 viewModel.onTimeCustomized(date, customStart ?: defaultStart, t)
                             }
-                        }) { Text("Конец: ${customEnd ?: "--:--"}") }
+                        }) { Text(stringResource(R.string.end_btn, customEnd ?: "--:--")) }
                     }
                 }
             }
@@ -223,16 +230,16 @@ fun DayBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Будильник")
+                    Text(stringResource(R.string.alarm))
                     Text(
-                        text = if (alarmByRule) "По правилу (за ${selectedShiftType?.alarmMinutesBefore ?: 60} мин)"
-                        else "Свой: ${state.override?.manualAlarmTime ?: "--:--"}",
+                        text = if (alarmByRule) stringResource(R.string.alarm_by_rule, selectedShiftType?.alarmMinutesBefore ?: 60)
+                        else stringResource(R.string.alarm_custom, state.override?.manualAlarmTime ?: "--:--"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("По правилу", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.by_rule), style = MaterialTheme.typography.bodySmall)
                     Switch(
                         checked = alarmByRule,
                         onCheckedChange = { byRule ->
@@ -252,10 +259,10 @@ fun DayBottomSheet(
                         pickTime(state.override?.manualAlarmTime) { t ->
                             viewModel.onAlarmSet(date, t)
                         }
-                    }) { Text("Время: ${state.override?.manualAlarmTime ?: "--:--"}") }
+                    }) { Text(stringResource(R.string.alarm_time_btn, state.override?.manualAlarmTime ?: "--:--")) }
                     if (state.override?.manualAlarmTime != null) {
                         TextButton(onClick = { viewModel.onAlarmSet(date, null) }) {
-                            Text("Убрать")
+                            Text(stringResource(R.string.remove))
                         }
                     }
                 }
@@ -263,7 +270,7 @@ fun DayBottomSheet(
 
             // Заметки (до 3)
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-            Text("Заметки", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.notes), style = MaterialTheme.typography.titleSmall)
             state.notes.forEach { note ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -279,7 +286,7 @@ fun DayBottomSheet(
                         singleLine = true
                     )
                     IconButton(onClick = { viewModel.onNoteDeleted(note) }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Удалить заметку")
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_note))
                     }
                 }
             }
@@ -291,13 +298,13 @@ fun DayBottomSheet(
                     }
                 }) {
                     Icon(Icons.Default.Add, contentDescription = null)
-                    Text("Добавить заметку")
+                    Text(stringResource(R.string.add_note))
                 }
                 OutlinedTextField(
                     value = newNoteText,
                     onValueChange = { newNoteText = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Текст заметки") },
+                    placeholder = { Text(stringResource(R.string.note_hint)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
                 )
@@ -314,32 +321,16 @@ fun DayBottomSheet(
                     OutlinedButton(
                         onClick = { viewModel.onResetToCycleClicked(date) },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Сбросить к циклу") }
+                    ) { Text(stringResource(R.string.reset_to_cycle)) }
                 }
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f)
-                ) { Text("Готово") }
+                ) { Text(stringResource(R.string.done)) }
             }
         }
     }
 }
 
-private fun formatDateRu(date: LocalDate): String {
-    val day = date.dayOfMonth
-    val month = date.month.getDisplayName(TextStyle.FULL, Locale("ru"))
-    return "$day $month ${date.year}"
-}
-
-private fun categoryLabel(category: ShiftCategory?): String = when (category) {
-    ShiftCategory.DAY -> "День"
-    ShiftCategory.NIGHT -> "Ночь"
-    ShiftCategory.PART_TIME -> "Подработка"
-    ShiftCategory.OFF -> "Выходной"
-    ShiftCategory.VACATION -> "Отпуск"
-    ShiftCategory.SICK -> "Больничный"
-    ShiftCategory.STUDY -> "Учёба"
-    ShiftCategory.MATERNITY -> "Декрет"
-    ShiftCategory.TIME_OFF -> "Отгул"
-    null -> "—"
-}
+private fun formatDateRu(date: LocalDate, locale: Locale): String =
+    date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", locale))

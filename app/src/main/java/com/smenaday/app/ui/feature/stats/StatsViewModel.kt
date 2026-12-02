@@ -41,7 +41,7 @@ data class CategoryStats(
 
 data class StatsUiState(
     val isLoading: Boolean = true,
-    val monthTitle: String = "",
+    val month: YearMonth? = null,
     val currency: String = "₽",
     val netPay: Double = 0.0,
     val grossPay: Double = 0.0,
@@ -50,7 +50,9 @@ data class StatsUiState(
     val nightHours: Double = 0.0,
     val overtimeHours: Double = 0.0,
     val categories: List<CategoryStats> = emptyList(),
-    val forecastText: String = ""
+    val forecastHours: Double = 0.0,
+    val forecastNetPay: Double = 0.0,
+    val forecastMonth: java.time.Month? = null
 )
 
 class StatsViewModel(application: Application) : AndroidViewModel(application) {
@@ -151,14 +153,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             shiftTypes = shiftTypes,
             yearMonth = month.plusMonths(1)
         )
-        val nextMonthName = month.plusMonths(1).month
-            .getDisplayName(TextStyle.FULL, Locale("ru"))
-        val forecastText = "Прогноз на $nextMonthName: ~ ${forecast.totalHours.toInt()} ч, " +
-            "~ ${formatMoney(forecast.netPay, s?.currencySymbol)}"
-
         return StatsUiState(
             isLoading = false,
-            monthTitle = "${monthNameRu(month.month)} ${month.year}",
+            month = month,
             currency = s?.currencySymbol ?: "₽",
             netPay = result.netPay,
             grossPay = result.grossPay,
@@ -167,23 +164,10 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             nightHours = result.nightHours,
             overtimeHours = result.overtimeHours,
             categories = categories,
-            forecastText = forecastText
+            forecastHours = forecast.totalHours,
+            forecastNetPay = forecast.netPay,
+            forecastMonth = month.plusMonths(1).month
         )
-    }
-
-    private fun monthNameRu(month: java.time.Month): String = when (month) {
-        java.time.Month.JANUARY -> "Январь"
-        java.time.Month.FEBRUARY -> "Февраль"
-        java.time.Month.MARCH -> "Март"
-        java.time.Month.APRIL -> "Апрель"
-        java.time.Month.MAY -> "Май"
-        java.time.Month.JUNE -> "Июнь"
-        java.time.Month.JULY -> "Июль"
-        java.time.Month.AUGUST -> "Август"
-        java.time.Month.SEPTEMBER -> "Сентябрь"
-        java.time.Month.OCTOBER -> "Октябрь"
-        java.time.Month.NOVEMBER -> "Ноябрь"
-        java.time.Month.DECEMBER -> "Декабрь"
     }
 
     private fun formatMoney(value: Double, currency: String?): String {

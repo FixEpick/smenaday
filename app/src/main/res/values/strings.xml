@@ -1,3 +1,113 @@
 <resources>
     <string name="app_name">smenaday</string>
+
+    <!-- Tabs -->
+    <string name="tab_calendar">Календарь</string>
+    <string name="tab_stats">Статистика</string>
+    <string name="tab_settings">Настройки</string>
+    <string name="coming_soon">Скоро</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Настройки</string>
+    <string name="shift_types_title">Типы смен</string>
+    <string name="section_appearance">Внешний вид</string>
+    <string name="theme">Тема</string>
+    <string name="theme_system">Системная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="dynamic_color">Динамические цвета (Material You)</string>
+    <string name="language">Язык</string>
+    <string name="lang_system">Системный</string>
+    <string name="lang_ru">Русский</string>
+    <string name="lang_en">English</string>
+    <string name="section_profile">Профиль</string>
+    <string name="profile_name">Имя профиля</string>
+    <string name="not_set">Не задано</string>
+    <string name="section_shifts">Смены</string>
+    <string name="shift_types">Типы смен</string>
+    <string name="schedule_settings">Настройки графика</string>
+    <string name="section_currency_tax">Валюта и налоги</string>
+    <string name="currency_symbol">Символ валюты</string>
+    <string name="tax_percent">НДФЛ, %</string>
+    <string name="section_about">О приложении</string>
+    <string name="version">Версия</string>
+    <string name="save">Сохранить</string>
+    <string name="cancel">Отмена</string>
+
+    <!-- Shift type editor -->
+    <string name="edit_shift_type">Редактировать тип смены</string>
+    <string name="shift_name">Название</string>
+    <string name="color">Цвет</string>
+    <string name="start_time">Начало</string>
+    <string name="end_time">Конец</string>
+    <string name="pay_method">Способ оплаты</string>
+    <string name="pay_hourly">Часовая</string>
+    <string name="pay_salary">Оклад</string>
+    <string name="pay_fixed">Фикс за смену</string>
+    <string name="pay_none">Нет</string>
+    <string name="amount">Сумма</string>
+    <string name="alarm_minutes_before">Будильник за, мин</string>
+    <string name="no_time">Без времени</string>
+
+    <!-- Stats -->
+    <string name="net_pay">На руки</string>
+    <string name="gross_pay">Грязными</string>
+    <string name="tax">НДФЛ</string>
+    <string name="hours">Часов</string>
+    <string name="night_hours">Ночных</string>
+    <string name="overtime">Переработка</string>
+    <string name="by_shift_type">По типам смен</string>
+    <string name="forecast_prefix">Прогноз на</string>
+    <string name="forecast_text">Прогноз на %1$s: ~ %2$d ч, ~ %3$s</string>
+    <string name="shifts_short">см.</string>
+    <string name="hours_short">ч.</string>
+
+    <!-- Calendar -->
+    <string name="today">Сегодня</string>
+    <string name="loading">Загрузка…</string>
+    <string name="no_shift">нет смены</string>
+    <string name="next_prefix">Далее</string>
+    <string name="today_prefix">Сегодня</string>
+    <string name="shift_time_range">%1$s (%2$s - %3$s)</string>
+
+    <!-- Weekdays -->
+    <string name="wd_mon">Пн</string>
+    <string name="wd_tue">Вт</string>
+    <string name="wd_wed">Ср</string>
+    <string name="wd_thu">Чт</string>
+    <string name="wd_fri">Пт</string>
+    <string name="wd_sat">Сб</string>
+    <string name="wd_sun">Вс</string>
+
+    <!-- Day bottom sheet -->
+    <string name="day_type">Тип дня</string>
+    <string name="current_type">Текущий тип: %1$s</string>
+    <string name="time_label">Время: %1$s - %2$s</string>
+    <string name="by_default">По умолчанию</string>
+    <string name="custom_time">Своё время</string>
+    <string name="start_btn">Начало: %1$s</string>
+    <string name="end_btn">Конец: %1$s</string>
+    <string name="alarm">Будильник</string>
+    <string name="alarm_by_rule">По правилу (за %1$d мин)</string>
+    <string name="alarm_custom">Свой: %1$s</string>
+    <string name="by_rule">По правилу</string>
+    <string name="alarm_time_btn">Время: %1$s</string>
+    <string name="remove">Убрать</string>
+    <string name="notes">Заметки</string>
+    <string name="add_note">Добавить заметку</string>
+    <string name="note_hint">Текст заметки</string>
+    <string name="reset_to_cycle">Сбросить к циклу</string>
+    <string name="done">Готово</string>
+    <string name="delete_note">Удалить заметку</string>
+
+    <!-- Shift categories -->
+    <string name="cat_day">День</string>
+    <string name="cat_night">Ночь</string>
+    <string name="cat_part_time">Подработка</string>
+    <string name="cat_off">Выходной</string>
+    <string name="cat_vacation">Отпуск</string>
+    <string name="cat_sick">Больничный</string>
+    <string name="cat_study">Учёба</string>
+    <string name="cat_maternity">Декрет</string>
+    <string name="cat_time_off">Отгул</string>
 </resources>
