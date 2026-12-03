@@ -111,4 +111,40 @@
     <string name="cat_study">Study</string>
     <string name="cat_maternity">Maternity</string>
     <string name="cat_time_off">Time off</string>
+
+    <!-- Onboarding / cycle builder -->
+    <string name="onboarding_title">SmenaDay</string>
+    <string name="onboarding_subtitle">Set up your shift schedule — the app will build the calendar automatically.</string>
+    <string name="choose_schedule">Choose a schedule</string>
+    <string name="preset_1_3">1/3</string>
+    <string name="preset_2_2">2/2</string>
+    <string name="preset_day_night">Day-Night-2off</string>
+    <string name="preset_3_3">3/3</string>
+    <string name="preset_5_2">5/2</string>
+    <string name="preset_custom">Custom cycle</string>
+    <string name="custom_cycle_hint">Tap a day to pick its type. "+" adds a day, "×" removes it.</string>
+    <string name="start_button">Get started</string>
+    <string name="add_day">Day</string>
+    <string name="remove_day">Remove day</string>
+    <string name="day_n">Day %1$d</string>
+    <string name="current_cycle">Current cycle</string>
+    <string name="overrides_kept_hint">Sick leaves, vacations and swaps are kept — only the cycle changes.</string>
+
+    <!-- Alarms & reminders (Phase F) -->
+    <string name="section_permissions">Alarms &amp; notifications</string>
+    <string name="perm_exact_alarms">Exact alarms</string>
+    <string name="perm_notifications">Notifications</string>
+    <string name="perm_granted">Granted</string>
+    <string name="perm_not_granted">Not granted</string>
+    <string name="perm_allow">Allow</string>
+    <string name="notif_channel_alarms">Shift alarms</string>
+    <string name="notif_channel_alarms_desc">Notifications before your shift starts</string>
+    <string name="notif_channel_reminders">Reminders</string>
+    <string name="notif_channel_reminders_desc">Day reminders</string>
+    <string name="alarm_soon">Shift in %1$d min.</string>
+    <string name="alarm_now">Time to get up — your shift is starting!</string>
+    <string name="reminders">Reminders</string>
+    <string name="add_reminder">Add reminder</string>
+    <string name="reminder_hint">Reminder text</string>
+    <string name="reminder_time_btn">Time: %1$s</string>
 </resources>

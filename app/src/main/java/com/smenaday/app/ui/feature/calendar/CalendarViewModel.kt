@@ -3,33 +3,31 @@ package com.smenaday.app.ui.feature.calendar
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.smenaday.app.core.alarm.AlarmScheduler
 import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.database.entity.DayOverrideEntity
 import com.smenaday.app.core.database.entity.NoteEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
-import com.smenaday.app.core.database.entity.ProfileSettingsEntity
+import com.smenaday.app.core.database.entity.ReminderEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.domain.CurrentShiftResolver
 import com.smenaday.app.core.domain.DateTimeConverters
 import com.smenaday.app.core.domain.EffectiveDay
 import com.smenaday.app.core.domain.ShiftCalculator
-import com.smenaday.app.core.model.HourPrecision
-import com.smenaday.app.core.model.NightBonusType
-import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
-import com.smenaday.app.core.model.TaxDisplayMode
 import com.smenaday.app.core.model.domain.DayOverride
 import com.smenaday.app.core.model.domain.Note
 import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.core.model.domain.ProfileSettings
+import com.smenaday.app.core.model.domain.Reminder
 import com.smenaday.app.core.model.domain.ShiftPattern
 import com.smenaday.app.core.model.domain.ShiftType
+import com.smenaday.app.core.reminder.ReminderScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -39,8 +37,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.YearMonth
-import java.time.format.TextStyle
-import java.util.Locale
 
 data class CalendarUiState(
     val isLoading: Boolean = true,
@@ -74,7 +70,8 @@ data class DaySheetState(
     val date: LocalDate,
     val effective: EffectiveDay?,
     val override: DayOverride?,
-    val notes: List<Note>
+    val notes: List<Note>,
+    val reminders: List<Reminder> = emptyList()
 )
 
 class CalendarViewModel(application: Application) : AndroidViewModel(application) {
@@ -144,7 +141,12 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     /** Выбранный для Bottom Sheet день (null — sheet закрыт). */
     private val selectedDay = MutableStateFlow<LocalDate?>(null)
 
-    val daySheetState: StateFlow<DaySheetState?> = combine(selectedDay, cache) { date, c ->
+    private val remindersFlow = profileFlow.flatMapLatest { p ->
+        if (p == null) flowOf(emptyList())
+        else db.reminderDao().getByProfileId(p.id)
+    }
+
+    val daySheetState: StateFlow<DaySheetState?> = combine(selectedDay, cache, remindersFlow) { date, c, reminders ->
         if (date == null || c == null) {
             null
         } else {
@@ -161,7 +163,10 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 override = c.overrides.firstOrNull {
                     it.dateUtc == DateTimeConverters.localDateToUtcMillis(date)
                 },
-                notes = c.notes[date].orEmpty()
+                notes = c.notes[date].orEmpty(),
+                reminders = reminders
+                    .filter { it.dateUtc == DateTimeConverters.localDateToUtcMillis(date) }
+                    .map { it.toDomain() }
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -173,10 +178,6 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         SharingStarted.WhileSubscribed(5000),
         CalendarUiState(isLoading = true)
     )
-
-    init {
-        viewModelScope.launch { seedIfEmpty() }
-    }
 
     fun setCurrentMonth(yearMonth: YearMonth) {
         currentMonth.value = yearMonth
@@ -237,6 +238,15 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Пересчёт будильника и напоминаний после изменения дня. */
+    private fun rescheduleAlarms() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            AlarmScheduler.scheduleNextAlarm(app)
+            ReminderScheduler.scheduleAll(app)
+        }
+    }
+
     /** Смена типа дня. Если override уже есть — обновляем, иначе создаём. */
     fun onShiftSelected(date: LocalDate, category: ShiftCategory) {
         viewModelScope.launch {
@@ -252,6 +262,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 customEndTime = null,
                 manualAlarmTime = existing?.manualAlarmTime
             )
+            rescheduleAlarms()
         }
     }
 
@@ -275,6 +286,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 customEndTime = end,
                 manualAlarmTime = existing?.manualAlarmTime
             )
+            rescheduleAlarms()
         }
     }
 
@@ -298,6 +310,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 customEndTime = existing?.customEndTime,
                 manualAlarmTime = time
             )
+            rescheduleAlarms()
         }
     }
 
@@ -365,6 +378,60 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     manualAlarmTime = existing.manualAlarmTime
                 )
             )
+            rescheduleAlarms()
+        }
+    }
+
+    // ---------- Напоминания ----------
+
+    fun onReminderAdded(date: LocalDate, time: String, message: String) {
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            if (message.isBlank()) return@launch
+            db.reminderDao().insert(
+                ReminderEntity(
+                    profileId = c.profile.id,
+                    dateUtc = DateTimeConverters.localDateToUtcMillis(date),
+                    timeOfDay = time,
+                    message = message.trim(),
+                    isEnabled = true
+                )
+            )
+            ReminderScheduler.scheduleAll(getApplication())
+        }
+    }
+
+    fun onReminderDeleted(reminder: Reminder) {
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            db.reminderDao().delete(
+                ReminderEntity(
+                    id = reminder.id,
+                    profileId = c.profile.id,
+                    dateUtc = reminder.dateUtc,
+                    timeOfDay = reminder.timeOfDay,
+                    message = reminder.message,
+                    isEnabled = reminder.isEnabled
+                )
+            )
+            ReminderScheduler.cancel(getApplication(), reminder.id)
+        }
+    }
+
+    fun onReminderToggled(reminder: Reminder, enabled: Boolean) {
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            db.reminderDao().update(
+                ReminderEntity(
+                    id = reminder.id,
+                    profileId = c.profile.id,
+                    dateUtc = reminder.dateUtc,
+                    timeOfDay = reminder.timeOfDay,
+                    message = reminder.message,
+                    isEnabled = enabled
+                )
+            )
+            ReminderScheduler.scheduleAll(getApplication())
         }
     }
 
@@ -450,105 +517,6 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
-    private fun categoryLabel(category: ShiftCategory): String = when (category) {
-        ShiftCategory.DAY -> "День"
-        ShiftCategory.NIGHT -> "Ночь"
-        ShiftCategory.PART_TIME -> "Подработка"
-        ShiftCategory.OFF -> "Выходной"
-        ShiftCategory.VACATION -> "Отпуск"
-        ShiftCategory.SICK -> "Больничный"
-        ShiftCategory.STUDY -> "Учёба"
-        ShiftCategory.MATERNITY -> "Декрет"
-        ShiftCategory.TIME_OFF -> "Отгул"
-    }
-
-    // ---------- Seed ----------
-
-    private suspend fun seedIfEmpty() {
-        val existing = db.profileDao().getAll().first().firstOrNull()
-        if (existing != null) return
-
-        val profileId = db.profileDao().insert(
-            ProfileEntity(
-                externalId = "local-profile",
-                name = "Мой график",
-                isOwn = true,
-                color = "#2196F3",
-                createdAt = System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis(),
-                deviceId = "local"
-            )
-        )
-        db.profileSettingsDao().insert(
-            ProfileSettingsEntity(
-                profileId = profileId,
-                currencySymbol = "₽",
-                taxPercent = 13.0,
-                taxDisplayMode = TaxDisplayMode.NET,
-                hourPrecision = HourPrecision.MIN,
-                nightIntervalStart = "22:00",
-                nightIntervalEnd = "06:00"
-            )
-        )
-
-        seedShiftTypes(profileId)
-
-        db.shiftPatternDao().insert(
-            ShiftPatternEntity(
-                profileId = profileId,
-                anchorDateUtc = DateTimeConverters.localDateToUtcMillis(LocalDate.now()),
-                cycleLength = 4,
-                sequence = "DAY,DAY,NIGHT,NIGHT"
-            )
-        )
-    }
-
-    private suspend fun seedShiftTypes(profileId: Long) {
-        data class Seed(
-            val category: ShiftCategory,
-            val colorHex: String,
-            val start: String?,
-            val end: String?,
-            val payMethod: PayMethod,
-            val payAmount: Double?,
-            val nightBonusType: NightBonusType = NightBonusType.NONE,
-            val nightBonusValue: Double? = null,
-            val isPaid: Boolean = false
-        )
-        val seeds = listOf(
-            Seed(ShiftCategory.DAY, "#2196F3", "08:00", "20:00", PayMethod.HOURLY, 500.0),
-            Seed(ShiftCategory.NIGHT, "#9C27B0", "20:00", "08:00", PayMethod.HOURLY, 600.0,
-                NightBonusType.PERCENT, 20.0),
-            Seed(ShiftCategory.PART_TIME, "#00BCD4", "10:00", "14:00", PayMethod.HOURLY, 300.0),
-            Seed(ShiftCategory.OFF, "#9E9E9E", null, null, PayMethod.NONE, null, isPaid = true),
-            Seed(ShiftCategory.VACATION, "#4CAF50", null, null, PayMethod.NONE, null, isPaid = true),
-            Seed(ShiftCategory.SICK, "#FF9800", null, null, PayMethod.NONE, null, isPaid = true),
-            Seed(ShiftCategory.STUDY, "#3F51B5", null, null, PayMethod.NONE, null),
-            Seed(ShiftCategory.MATERNITY, "#E91E63", null, null, PayMethod.NONE, null, isPaid = true),
-            Seed(ShiftCategory.TIME_OFF, "#795548", null, null, PayMethod.NONE, null)
-        )
-        seeds.forEach { s ->
-            db.shiftTypeDao().insert(
-                ShiftTypeEntity(
-                    profileId = profileId,
-                    category = s.category,
-                    displayName = categoryLabel(s.category),
-                    color = s.colorHex,
-                    defaultStartTime = s.start,
-                    defaultEndTime = s.end,
-                    payMethod = s.payMethod,
-                    payAmount = s.payAmount,
-                    salaryNormHoursMonth = null,
-                    nightBonusType = s.nightBonusType,
-                    nightBonusValue = s.nightBonusValue,
-                    alarmMinutesBefore = 60,
-                    isPaid = s.isPaid,
-                    paidFixedPerDay = false
-                )
-            )
-        }
-    }
-
     // ---------- Mappers entity -> domain ----------
 
     private fun ProfileEntity.toDomain() = Profile(
@@ -581,5 +549,10 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     private fun NoteEntity.toDomain() = Note(
         id = id, profileId = profileId, dateUtc = dateUtc,
         position = position, text = text
+    )
+
+    private fun ReminderEntity.toDomain() = Reminder(
+        id = id, profileId = profileId, dateUtc = dateUtc,
+        timeOfDay = timeOfDay, message = message, isEnabled = isEnabled
     )
 }

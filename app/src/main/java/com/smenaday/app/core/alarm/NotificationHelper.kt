@@ -1,0 +1,85 @@
+package com.smenaday.app.core.alarm
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.smenaday.app.MainActivity
+import com.smenaday.app.R
+
+object NotificationHelper {
+
+    const val CHANNEL_ALARMS = "shift_alarms"
+    const val CHANNEL_REMINDERS = "reminders"
+    private const val NOTIF_ID_ALARM = 1001
+    private const val NOTIF_ID_REMINDER_BASE = 2000
+
+    fun ensureChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ALARMS,
+                context.getString(R.string.notif_channel_alarms),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply { description = context.getString(R.string.notif_channel_alarms_desc) }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_REMINDERS,
+                context.getString(R.string.notif_channel_reminders),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply { description = context.getString(R.string.notif_channel_reminders_desc) }
+        )
+    }
+
+    private fun openAppIntent(context: Context): PendingIntent =
+        PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+    /** Уведомление о скорой смене. [minutesToShift] <= 0 → «пора вставать». */
+    fun showShiftAlarm(context: Context, minutesToShift: Int) {
+        ensureChannels(context)
+        if (!notificationsGranted(context)) return
+        val text = if (minutesToShift > 0) {
+            context.getString(R.string.alarm_soon, minutesToShift)
+        } else {
+            context.getString(R.string.alarm_now)
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL_ALARMS)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent(context))
+            .build()
+        NotificationManagerCompat.from(context).notify(NOTIF_ID_ALARM, notification)
+    }
+
+    fun showReminder(context: Context, reminderId: Long, message: String) {
+        ensureChannels(context)
+        if (!notificationsGranted(context)) return
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(message)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent(context))
+            .build()
+        NotificationManagerCompat.from(context)
+            .notify((NOTIF_ID_REMINDER_BASE + reminderId).toInt(), notification)
+    }
+
+    fun notificationsGranted(context: Context): Boolean {
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+}

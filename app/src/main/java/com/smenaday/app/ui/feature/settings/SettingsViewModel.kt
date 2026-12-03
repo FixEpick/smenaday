@@ -11,10 +11,16 @@ import com.smenaday.app.core.datastore.LocaleReloader
 import com.smenaday.app.core.datastore.ThemeMode
 import com.smenaday.app.core.datastore.UiSettings
 import com.smenaday.app.core.datastore.UiSettingsRepository
+import com.smenaday.app.core.alarm.AlarmScheduler
 import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
+import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
+import com.smenaday.app.core.domain.DateTimeConverters
+import com.smenaday.app.core.domain.ShiftCalculator
+import com.smenaday.app.core.model.ShiftCategory
+import com.smenaday.app.core.reminder.ReminderScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +41,8 @@ data class SettingsUiState(
     val currencySymbol: String = "₽",
     val taxPercent: String = "13",
     val versionName: String = BuildConfig.VERSION_NAME,
-    val shiftTypes: List<ShiftTypeEntity> = emptyList()
+    val shiftTypes: List<ShiftTypeEntity> = emptyList(),
+    val cycleDays: List<ShiftCategory> = emptyList()
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -55,11 +62,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         else db.shiftTypeDao().getShiftTypes(p.id)
     }
 
+    private val patternFlow = profileFlow.flatMapLatest { p ->
+        if (p == null) flowOf(null)
+        else db.shiftPatternDao().getByProfileId(p.id)
+    }
+
     private val uiSettingsFlow = uiSettingsRepository.settings
 
     val uiState: StateFlow<SettingsUiState> = combine(
-        uiSettingsFlow, profileFlow, settingsFlow, shiftTypesFlow
-    ) { ui, profile, settings, types ->
+        uiSettingsFlow, profileFlow, settingsFlow, shiftTypesFlow, patternFlow
+    ) { ui, profile, settings, types, pattern ->
         SettingsUiState(
             isLoading = false,
             themeMode = ui.themeMode,
@@ -69,7 +81,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             currencySymbol = settings?.currencySymbol ?: "₽",
             taxPercent = settings?.taxPercent?.toInt()?.toString() ?: "13",
             versionName = BuildConfig.VERSION_NAME,
-            shiftTypes = types
+            shiftTypes = types,
+            cycleDays = pattern?.let { ShiftCalculator.parseSequence(it.sequence) }.orEmpty()
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
 
@@ -123,6 +136,49 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun updateShiftType(updated: ShiftTypeEntity) {
-        viewModelScope.launch { db.shiftTypeDao().update(updated) }
+        viewModelScope.launch {
+            db.shiftTypeDao().update(updated)
+            rescheduleAlarms()
+        }
+    }
+
+    private fun rescheduleAlarms() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            AlarmScheduler.scheduleNextAlarm(app)
+            ReminderScheduler.scheduleAll(app)
+        }
+    }
+
+    /**
+     * Смена цикла графика: обновляем только ShiftPattern
+     * (sequence + cycleLength + anchorDateUtc = сегодня).
+     * DayOverride (больничные, отпуска, подмены) НЕ трогаем.
+     */
+    fun updateCycle(cycle: List<ShiftCategory>) {
+        viewModelScope.launch {
+            val profile = profileFlow.first() ?: return@launch
+            val existing = patternFlow.first()
+            val todayUtc = DateTimeConverters.localDateToUtcMillis(java.time.LocalDate.now())
+            if (existing != null) {
+                db.shiftPatternDao().update(
+                    existing.copy(
+                        cycleLength = cycle.size,
+                        sequence = cycle.joinToString(",") { it.name },
+                        anchorDateUtc = todayUtc
+                    )
+                )
+            } else {
+                db.shiftPatternDao().insert(
+                    ShiftPatternEntity(
+                        profileId = profile.id,
+                        anchorDateUtc = todayUtc,
+                        cycleLength = cycle.size,
+                        sequence = cycle.joinToString(",") { it.name }
+                    )
+                )
+            }
+            rescheduleAlarms()
+        }
     }
 }

@@ -1,0 +1,177 @@
+package com.smenaday.app.core.alarm
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import com.smenaday.app.core.database.AppDatabase
+import com.smenaday.app.core.domain.DateTimeConverters
+import com.smenaday.app.core.domain.ShiftCalculator
+import com.smenaday.app.core.model.domain.ShiftPattern
+import com.smenaday.app.core.model.domain.ShiftType
+import kotlinx.coroutines.flow.first
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+
+/**
+ * Планирует ближайший будильник через [AlarmManager.setAlarmClock] —
+ * пробивает Doze и показывает иконку будильника в статус-баре.
+ *
+ * Время будильника: manualAlarmTime из DayOverride, иначе
+ * startTime смены минус alarmMinutesBefore из ShiftType (по умолчанию 60).
+ */
+object AlarmScheduler {
+
+    private const val REQUEST_CODE = 42
+    const val EXTRA_SHIFT_START_MILLIS = "shift_start_millis"
+    const val EXTRA_MINUTES_TO_SHIFT = "minutes_to_shift"
+    private const val LOOKAHEAD_DAYS = 40
+    private const val DEFAULT_MINUTES_BEFORE = 60
+
+    /** Пересчитывает и выставляет будильник на ближайшую рабочую смену. */
+    suspend fun scheduleNextAlarm(context: Context) {
+        try {
+            scheduleNextAlarmInternal(context.applicationContext)
+        } catch (t: Throwable) {
+            android.util.Log.e("AlarmScheduler", "scheduleNextAlarm failed", t)
+        }
+    }
+
+    private suspend fun scheduleNextAlarmInternal(appContext: Context) {
+        val db = AppDatabase.getInstance(appContext)
+
+        val profile = db.profileDao().getAll().first().firstOrNull() ?: run {
+            cancelAlarm(appContext)
+            return
+        }
+        val patternEntity = db.shiftPatternDao().getByProfileId(profile.id).first()
+        val shiftTypes = db.shiftTypeDao().getShiftTypes(profile.id).first()
+            .map { it.toDomain() }
+        val overrides = db.dayOverrideDao()
+            .getOverridesForMonth(profile.id, 0L, Long.MAX_VALUE).first()
+            .map { it.toDomain() }
+
+        if (patternEntity == null) {
+            cancelAlarm(appContext)
+            return
+        }
+        val pattern = patternEntity.toDomain()
+
+        val now = LocalDateTime.now()
+        val today = now.toLocalDate()
+
+        for (offset in 0..LOOKAHEAD_DAYS) {
+            val date = today.plusDays(offset.toLong())
+            val effective = ShiftCalculator.getEffectiveDay(
+                profileId = profile.id,
+                date = date,
+                pattern = pattern,
+                overrides = overrides,
+                shiftTypes = shiftTypes
+            )
+            if (!effective.isWorking) continue
+
+            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+            val override = overrides.firstOrNull { it.dateUtc == dateUtc }
+            val shiftType = effective.shiftTypeId?.let { id ->
+                shiftTypes.firstOrNull { it.id == id }
+            }
+            val minutesBefore = shiftType?.alarmMinutesBefore ?: DEFAULT_MINUTES_BEFORE
+
+            val alarmTime: LocalTime? = DateTimeConverters.parseTime(override?.manualAlarmTime)
+                ?: effective.startTime?.minusMinutes(minutesBefore.toLong())
+            val shiftStart = effective.startDateTime() ?: continue
+            val alarmDateTime = alarmTime?.let { date.atTime(it) } ?: continue
+
+            if (!alarmDateTime.isAfter(now)) continue
+
+            val triggerAt = alarmDateTime
+                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val shiftStartMillis = shiftStart
+                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val minutesToShift = ((shiftStartMillis - System.currentTimeMillis()) / 60_000L)
+                .toInt().coerceAtLeast(0)
+
+            setAlarm(appContext, triggerAt, shiftStartMillis, minutesToShift)
+            android.util.Log.i(
+                "AlarmScheduler",
+                "Alarm set: $alarmDateTime (trigger=$triggerAt, shiftStart=$shiftStartMillis)"
+            )
+            return
+        }
+        // Нет будущих рабочих смен — снимаем будильник.
+        cancelAlarm(appContext)
+    }
+
+    private fun setAlarm(
+        context: Context,
+        triggerAtMillis: Long,
+        shiftStartMillis: Long,
+        minutesToShift: Int
+    ) {
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+        val showIntent = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, com.smenaday.app.MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val operation = alarmPendingIntent(context, shiftStartMillis, minutesToShift)
+        alarmManager.setAlarmClock(
+            AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent),
+            operation
+        )
+    }
+
+    fun alarmPendingIntent(
+        context: Context,
+        shiftStartMillis: Long = 0L,
+        minutesToShift: Int = 0
+    ): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        REQUEST_CODE,
+        Intent(context, AlarmReceiver::class.java)
+            .putExtra(EXTRA_SHIFT_START_MILLIS, shiftStartMillis)
+            .putExtra(EXTRA_MINUTES_TO_SHIFT, minutesToShift),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    fun cancelAlarm(context: Context) {
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+        alarmManager.cancel(alarmPendingIntent(context))
+    }
+
+    fun canScheduleExactAlarms(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = context.getSystemService(AlarmManager::class.java) ?: return false
+        return am.canScheduleExactAlarms()
+    }
+
+    // ---------- entity -> domain мапперы (минимальный набор) ----------
+
+    private fun com.smenaday.app.core.database.entity.ShiftPatternEntity.toDomain() =
+        ShiftPattern(
+            id = id, profileId = profileId, anchorDateUtc = anchorDateUtc,
+            cycleLength = cycleLength, sequence = sequence
+        )
+
+    private fun com.smenaday.app.core.database.entity.ShiftTypeEntity.toDomain() = ShiftType(
+        id = id, profileId = profileId, category = category,
+        displayName = displayName, color = color,
+        defaultStartTime = defaultStartTime, defaultEndTime = defaultEndTime,
+        payMethod = payMethod, payAmount = payAmount,
+        salaryNormHoursMonth = salaryNormHoursMonth,
+        nightBonusType = nightBonusType, nightBonusValue = nightBonusValue,
+        alarmMinutesBefore = alarmMinutesBefore, isPaid = isPaid,
+        paidFixedPerDay = paidFixedPerDay
+    )
+
+    private fun com.smenaday.app.core.database.entity.DayOverrideEntity.toDomain() =
+        com.smenaday.app.core.model.domain.DayOverride(
+            id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
+            customStartTime = customStartTime, customEndTime = customEndTime,
+            manualAlarmTime = manualAlarmTime
+        )
+}

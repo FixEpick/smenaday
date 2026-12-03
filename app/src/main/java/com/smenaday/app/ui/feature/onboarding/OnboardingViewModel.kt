@@ -1,0 +1,79 @@
+package com.smenaday.app.ui.feature.onboarding
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.smenaday.app.core.database.AppDatabase
+import com.smenaday.app.core.database.SeedRepository
+import com.smenaday.app.core.model.ShiftCategory
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class SchedulePreset(val cycle: List<ShiftCategory>) {
+    ONE_ON_THREE_OFF(listOf(
+        ShiftCategory.DAY,
+        ShiftCategory.OFF, ShiftCategory.OFF, ShiftCategory.OFF
+    )),
+    TWO_ON_TWO_OFF(listOf(ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.OFF, ShiftCategory.OFF)),
+    DAY_NIGHT_TWO_OFF(listOf(
+        ShiftCategory.DAY, ShiftCategory.NIGHT, ShiftCategory.OFF, ShiftCategory.OFF
+    )),
+    THREE_ON_THREE_OFF(listOf(
+        ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.DAY,
+        ShiftCategory.OFF, ShiftCategory.OFF, ShiftCategory.OFF
+    )),
+    FIVE_ON_TWO_OFF(listOf(
+        ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.DAY,
+        ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.OFF, ShiftCategory.OFF
+    )),
+    CUSTOM(emptyList())
+}
+
+data class OnboardingUiState(
+    val profileName: String = "",
+    val preset: SchedulePreset = SchedulePreset.TWO_ON_TWO_OFF,
+    val customCycle: List<ShiftCategory> = listOf(ShiftCategory.DAY, ShiftCategory.OFF),
+    val isSaving: Boolean = false
+) {
+    val effectiveCycle: List<ShiftCategory>
+        get() = if (preset == SchedulePreset.CUSTOM) customCycle else preset.cycle
+}
+
+class OnboardingViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val db = AppDatabase.getInstance(application)
+    private val seedRepository = SeedRepository(db)
+
+    /** null — ещё загружается, true — профиль есть, false — нужен онбординг. */
+    val hasProfile: StateFlow<Boolean?> = db.profileDao().getAll()
+        .map { it.isNotEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val _uiState = MutableStateFlow(OnboardingUiState())
+    val uiState: StateFlow<OnboardingUiState> = _uiState
+
+    fun setProfileName(name: String) {
+        _uiState.value = _uiState.value.copy(profileName = name)
+    }
+
+    fun selectPreset(preset: SchedulePreset) {
+        _uiState.value = _uiState.value.copy(preset = preset)
+    }
+
+    fun setCustomCycle(cycle: List<ShiftCategory>) {
+        _uiState.value = _uiState.value.copy(customCycle = cycle)
+    }
+
+    fun finish() {
+        val state = _uiState.value
+        if (state.isSaving || state.effectiveCycle.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.value = state.copy(isSaving = true)
+            seedRepository.seed(state.profileName, state.effectiveCycle)
+        }
+    }
+}

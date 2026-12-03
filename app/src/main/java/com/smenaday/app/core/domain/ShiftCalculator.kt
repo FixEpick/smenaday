@@ -85,7 +85,7 @@ object ShiftCalculator {
         )
     }
 
-    private fun parseSequence(sequence: String): List<ShiftCategory> {
+    fun parseSequence(sequence: String): List<ShiftCategory> {
         val parsed = sequence.split(",")
             .map { it.trim() }
             .filter { it.isNotEmpty() }

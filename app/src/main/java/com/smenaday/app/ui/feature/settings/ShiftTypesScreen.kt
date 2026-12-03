@@ -38,6 +38,7 @@ import com.smenaday.app.R
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
+import com.smenaday.app.ui.util.categoryLabel
 import java.util.Locale
 
 private val PRESET_COLORS = listOf(
@@ -74,6 +75,7 @@ fun ShiftTypesContent(
 @Composable
 private fun ShiftTypeRow(type: ShiftTypeEntity, onClick: () -> Unit) {
     val color = parseColor(type.color) ?: Color.Gray
+    val fallbackName = categoryLabel(type.category)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -92,7 +94,10 @@ private fun ShiftTypeRow(type: ShiftTypeEntity, onClick: () -> Unit) {
                     .background(color)
             )
             Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(type.displayName, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    type.displayName.ifBlank { fallbackName },
+                    style = MaterialTheme.typography.bodyLarge
+                )
                 val times = if (type.defaultStartTime != null && type.defaultEndTime != null) {
                     "${type.defaultStartTime} - ${type.defaultEndTime}"
                 } else {
@@ -115,7 +120,8 @@ private fun EditShiftTypeDialog(
     onDismiss: () -> Unit,
     onSave: (ShiftTypeEntity) -> Unit
 ) {
-    var name by remember { mutableStateOf(type.displayName) }
+    val fallbackName = categoryLabel(type.category)
+    var name by remember { mutableStateOf(type.displayName.ifBlank { fallbackName }) }
     var color by remember { mutableStateOf(parseColor(type.color) ?: Color.Gray) }
     var startTime by remember { mutableStateOf(type.defaultStartTime ?: "") }
     var endTime by remember { mutableStateOf(type.defaultEndTime ?: "") }

@@ -7,12 +7,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,6 +25,8 @@ import androidx.compose.ui.res.stringResource
 import com.smenaday.app.R
 import com.smenaday.app.ui.feature.calendar.CalendarScreen
 import com.smenaday.app.ui.feature.calendar.CalendarViewModel
+import com.smenaday.app.ui.feature.onboarding.OnboardingScreen
+import com.smenaday.app.ui.feature.onboarding.OnboardingViewModel
 import com.smenaday.app.ui.feature.settings.SettingsScreen
 import com.smenaday.app.ui.feature.stats.StatsScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -32,7 +36,23 @@ private const val TAB_STATS = 1
 private const val TAB_SETTINGS = 2
 
 @Composable
-fun MainScreen(viewModel: CalendarViewModel = viewModel()) {
+fun MainScreen(
+    viewModel: CalendarViewModel = viewModel(),
+    onboardingViewModel: OnboardingViewModel = viewModel()
+) {
+    val hasProfile by onboardingViewModel.hasProfile.collectAsState()
+
+    if (hasProfile == false) {
+        OnboardingScreen(viewModel = onboardingViewModel)
+        return
+    }
+    if (hasProfile == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
     var selectedTab by rememberSaveable { mutableIntStateOf(TAB_CALENDAR) }
 
     Scaffold(

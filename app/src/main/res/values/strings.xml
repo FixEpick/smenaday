@@ -110,4 +110,40 @@
     <string name="cat_study">Учёба</string>
     <string name="cat_maternity">Декрет</string>
     <string name="cat_time_off">Отгул</string>
+
+    <!-- Onboarding / cycle builder -->
+    <string name="onboarding_title">SmenaDay</string>
+    <string name="onboarding_subtitle">Настройте свой график смен — приложение построит календарь автоматически.</string>
+    <string name="choose_schedule">Выберите график</string>
+    <string name="preset_1_3">1/3</string>
+    <string name="preset_2_2">2/2</string>
+    <string name="preset_day_night">День-Ночь-2вых</string>
+    <string name="preset_3_3">3/3</string>
+    <string name="preset_5_2">5/2</string>
+    <string name="preset_custom">Свой цикл</string>
+    <string name="custom_cycle_hint">Нажмите на день, чтобы выбрать тип. «+» — добавить день, «×» — убрать.</string>
+    <string name="start_button">Начать</string>
+    <string name="add_day">День</string>
+    <string name="remove_day">Убрать день</string>
+    <string name="day_n">День %1$d</string>
+    <string name="current_cycle">Текущий цикл</string>
+    <string name="overrides_kept_hint">Больничные, отпуска и подмены сохранятся — изменится только цикл.</string>
+
+    <!-- Alarms & reminders (Phase F) -->
+    <string name="section_permissions">Будильники и уведомления</string>
+    <string name="perm_exact_alarms">Точные будильники</string>
+    <string name="perm_notifications">Уведомления</string>
+    <string name="perm_granted">Разрешено</string>
+    <string name="perm_not_granted">Не разрешено</string>
+    <string name="perm_allow">Разрешить</string>
+    <string name="notif_channel_alarms">Будильники смен</string>
+    <string name="notif_channel_alarms_desc">Уведомления о приближении смены</string>
+    <string name="notif_channel_reminders">Напоминания</string>
+    <string name="notif_channel_reminders_desc">Напоминания по дням</string>
+    <string name="alarm_soon">Смена через %1$d мин.</string>
+    <string name="alarm_now">Пора вставать — смена начинается!</string>
+    <string name="reminders">Напоминания</string>
+    <string name="add_reminder">Добавить напоминание</string>
+    <string name="reminder_hint">Текст напоминания</string>
+    <string name="reminder_time_btn">Время: %1$s</string>
 </resources>

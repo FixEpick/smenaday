@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -54,6 +55,7 @@ import com.smenaday.app.core.domain.EffectiveDay
 import com.smenaday.app.core.domain.WORKING_CATEGORIES
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.domain.Note
+import com.smenaday.app.core.model.domain.Reminder
 import com.smenaday.app.core.model.domain.ShiftType
 import com.smenaday.app.ui.feature.calendar.CalendarViewModel
 import com.smenaday.app.ui.feature.calendar.DaySheetState
@@ -95,6 +97,9 @@ fun DayBottomSheet(
         mutableStateOf(state.override?.manualAlarmTime == null)
     }
     var newNoteText by remember { mutableStateOf("") }
+    var showReminderDialog by remember { mutableStateOf(false) }
+    var reminderMessage by remember { mutableStateOf("") }
+    var reminderTime by remember { mutableStateOf("08:00") }
     val noteTexts = remember(state.notes.map { it.id to it.text }) {
         state.notes.associate { it.id to it.text }.toMutableMap()
     }
@@ -310,6 +315,40 @@ fun DayBottomSheet(
                 )
             }
 
+            // Напоминания
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            Text(stringResource(R.string.reminders), style = MaterialTheme.typography.titleSmall)
+            state.reminders.forEach { reminder ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        reminder.timeOfDay,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(end = 8.dp)
+                    )
+                    Text(
+                        reminder.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                        color = if (reminder.isEnabled) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Switch(
+                        checked = reminder.isEnabled,
+                        onCheckedChange = { viewModel.onReminderToggled(reminder, it) }
+                    )
+                    IconButton(onClick = { viewModel.onReminderDeleted(reminder) }) {
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_note))
+                    }
+                }
+            }
+            TextButton(onClick = { showReminderDialog = true }) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Text(stringResource(R.string.add_reminder))
+            }
+
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             // Кнопки внизу
@@ -329,6 +368,42 @@ fun DayBottomSheet(
                 ) { Text(stringResource(R.string.done)) }
             }
         }
+    }
+
+    if (showReminderDialog) {
+        AlertDialog(
+            onDismissRequest = { showReminderDialog = false },
+            title = { Text(stringResource(R.string.add_reminder)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = reminderMessage,
+                        onValueChange = { reminderMessage = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(stringResource(R.string.reminder_hint)) },
+                        singleLine = true
+                    )
+                    OutlinedButton(onClick = {
+                        pickTime(reminderTime) { reminderTime = it }
+                    }) {
+                        Text(stringResource(R.string.reminder_time_btn, reminderTime))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.onReminderAdded(date, reminderTime, reminderMessage)
+                    reminderMessage = ""
+                    reminderTime = "08:00"
+                    showReminderDialog = false
+                }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReminderDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 }
 
