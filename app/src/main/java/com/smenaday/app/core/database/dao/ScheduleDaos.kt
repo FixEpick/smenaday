@@ -31,6 +31,9 @@ interface DayOverrideDao {
         startUtc: Long,
         endUtc: Long
     ): Flow<List<DayOverrideEntity>>
+
+    @Query("SELECT * FROM day_overrides WHERE profileId = :profileId")
+    suspend fun getAllByProfile(profileId: Long): List<DayOverrideEntity>
 }
 
 @Dao
@@ -46,6 +49,12 @@ interface NoteDao {
 
     @Query("SELECT * FROM notes WHERE profileId = :profileId AND dateUtc = :dateUtc ORDER BY position")
     fun getNotes(profileId: Long, dateUtc: Long): Flow<List<NoteEntity>>
+
+    @Query(
+        "SELECT * FROM notes WHERE profileId = :profileId " +
+            "AND dateUtc BETWEEN :startUtc AND :endUtc ORDER BY dateUtc, position"
+    )
+    fun getNotesInRange(profileId: Long, startUtc: Long, endUtc: Long): Flow<List<NoteEntity>>
 }
 
 @Dao

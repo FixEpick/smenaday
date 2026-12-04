@@ -4,6 +4,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
 
@@ -42,6 +43,13 @@ android {
         }
     }
 
+    // Локальная release-сборка без секретов CI подписывается debug-ключом.
+    // В CI (env/props заданы) используется полноценный release-keystore.
+    val hasReleaseSigning = listOf("KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD").all { name ->
+        !System.getenv(name).isNullOrBlank() ||
+            !(project.findProperty(name) as String?).isNullOrBlank()
+    }
+
     flavorDimensions += "channel"
     productFlavors {
         create("stable") {
@@ -66,7 +74,11 @@ android {
             optimization {
                 enable = false
             }
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
     compileOptions {
@@ -107,6 +119,10 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.workmanager)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.zxing.core)
+    implementation(libs.gms.code.scanner)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

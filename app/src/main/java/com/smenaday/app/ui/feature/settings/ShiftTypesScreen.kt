@@ -54,8 +54,18 @@ fun ShiftTypesContent(
 ) {
     var editing by remember { mutableStateOf<ShiftTypeEntity?>(null) }
 
+    // Строгий логический порядок категорий
+    val sorted = remember(shiftTypes) {
+        val order = listOf(
+            ShiftCategory.DAY, ShiftCategory.NIGHT, ShiftCategory.PART_TIME,
+            ShiftCategory.OFF, ShiftCategory.VACATION, ShiftCategory.SICK,
+            ShiftCategory.TIME_OFF, ShiftCategory.STUDY, ShiftCategory.MATERNITY
+        )
+        shiftTypes.sortedBy { order.indexOf(it.category).let { i -> if (i < 0) Int.MAX_VALUE else i } }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        shiftTypes.forEach { type ->
+        sorted.forEach { type ->
             ShiftTypeRow(type = type, onClick = { editing = type })
         }
     }

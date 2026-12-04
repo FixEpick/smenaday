@@ -1,19 +1,28 @@
 package com.smenaday.app.ui.feature.settings
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,31 +31,37 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -56,6 +71,14 @@ import com.smenaday.app.core.alarm.NotificationHelper
 import com.smenaday.app.core.datastore.AppLanguage
 import com.smenaday.app.core.datastore.ThemeMode
 import com.smenaday.app.core.model.ShiftCategory
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.smenaday.app.core.export.ImportMode
+import com.smenaday.app.core.export.ImportResult
+import com.smenaday.app.core.export.ProfileTransfer
+import com.smenaday.app.core.export.QrCodeGenerator
+import com.smenaday.app.core.updater.UpdateInfo
 import com.smenaday.app.ui.components.CycleBuilder
 import com.smenaday.app.ui.feature.onboarding.SchedulePreset
 
@@ -65,12 +88,114 @@ private enum class SettingsPage { MAIN, SHIFT_TYPES, SCHEDULE }
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
+    val importConflict by viewModel.importConflict.collectAsState()
+    val importEvent by viewModel.importEvent.collectAsState()
+    val updateInfo by viewModel.updateInfo.collectAsState()
     var page by remember { mutableStateOf(SettingsPage.MAIN) }
     var showProfileDialog by remember { mutableStateOf(false) }
+    var showQrDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // Экспорт: выбор файла -> пишем JSON
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = runCatching {
+                    val json = viewModel.exportJson()
+                    context.contentResolver.openOutputStream(uri)?.use {
+                        it.write(json.toByteArray(Charsets.UTF_8))
+                    } != null
+                }.getOrDefault(false)
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(
+                        if (ok) R.string.export_success else R.string.export_failed
+                    ),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    // Импорт: выбор файла -> читаем текст -> VM решает про конфликт
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use {
+                        it.readBytes().toString(Charsets.UTF_8)
+                    }
+                }.getOrNull()
+                if (text != null) viewModel.onImportText(text)
+            }
+        }
+    }
+
+    // QR-сканер (Google Code Scanner): без разрешения на камеру
+    val scanQrLauncher: () -> Unit = {
+        val activity = context as? Activity
+        if (activity == null) {
+            android.widget.Toast.makeText(
+                context, context.getString(R.string.qr_scan_failed),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            GmsBarcodeScanning.getClient(activity)
+                .startScan()
+                .addOnSuccessListener { result ->
+                    val raw = result.rawValue
+                    val json = raw?.let { ProfileTransfer.decodeQrPayload(it) }
+                    if (json != null) {
+                        viewModel.onImportText(json)
+                    } else {
+                        android.widget.Toast.makeText(
+                            context, context.getString(R.string.qr_scan_invalid),
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+                .addOnFailureListener { e ->
+                    val canceled = (e as? ApiException)?.statusCode == CommonStatusCodes.CANCELED
+                    if (!canceled) {
+                        android.widget.Toast.makeText(
+                            context, context.getString(R.string.qr_scan_failed),
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+        }
+    }
+
+    // Результат импорта -> toast
+    LaunchedEffect(importEvent) {
+        importEvent?.let { event ->
+            val res = event.result
+            val msg = when (res) {
+                is ImportResult.Success -> context.getString(
+                    if (res.replaced) R.string.import_success_replaced
+                    else R.string.import_success
+                )
+                is ImportResult.Failure -> context.getString(
+                    R.string.import_failed, res.message
+                )
+                is ImportResult.Conflict -> null
+            }
+            if (msg != null) {
+                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+            }
+            viewModel.consumeImportEvent()
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
+                windowInsets = WindowInsets(0),
                 title = {
                     Text(
                         when (page) {
@@ -95,16 +220,23 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             when (page) {
                 SettingsPage.MAIN -> MainSettingsContent(
                     state = state,
                     viewModel = viewModel,
+                    updateInfo = updateInfo,
                     onShiftTypesClick = { page = SettingsPage.SHIFT_TYPES },
                     onScheduleClick = { page = SettingsPage.SCHEDULE },
-                    onProfileClick = { showProfileDialog = true }
+                    onProfileClick = { showProfileDialog = true },
+                    onExportClick = { exportLauncher.launch("smenaday-profile.json") },
+                    onImportClick = {
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                    onScanQrClick = scanQrLauncher,
+                    onShareQrClick = { showQrDialog = true }
                 )
                 SettingsPage.SHIFT_TYPES -> ShiftTypesContent(
                     shiftTypes = state.shiftTypes,
@@ -131,15 +263,58 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             onDismiss = { showProfileDialog = false }
         )
     }
+
+    // Диалог конфликта импорта
+    importConflict?.let { existingName ->
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelImportConflict() },
+            title = { Text(stringResource(R.string.import_conflict_title)) },
+            text = {
+                Text(stringResource(R.string.import_conflict_message, existingName))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.resolveImportConflict(ImportMode.UPDATE)
+                }) {
+                    Text(stringResource(R.string.import_update))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        viewModel.resolveImportConflict(ImportMode.ADD_AS_NEW)
+                    }) {
+                        Text(stringResource(R.string.import_add_new))
+                    }
+                    TextButton(onClick = { viewModel.cancelImportConflict() }) {
+                        Text(stringResource(R.string.import_cancel))
+                    }
+                }
+            }
+        )
+    }
+
+    // QR-диалог
+    if (showQrDialog) {
+        QrShareDialog(
+            viewModel = viewModel,
+            onDismiss = { showQrDialog = false }
+        )
+    }
 }
 
 @Composable
 private fun MainSettingsContent(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
+    updateInfo: UpdateInfo?,
     onShiftTypesClick: () -> Unit,
     onScheduleClick: () -> Unit,
-    onProfileClick: () -> Unit
+    onProfileClick: () -> Unit,
+    onExportClick: () -> Unit,
+    onImportClick: () -> Unit,
+    onScanQrClick: () -> Unit,
+    onShareQrClick: () -> Unit
 ) {
     // Внешний вид
     SettingsSection(stringResource(R.string.section_appearance)) {
@@ -191,6 +366,30 @@ private fun MainSettingsContent(
         )
     }
 
+    // Данные: экспорт / импорт / QR
+    SettingsSection(stringResource(R.string.section_data)) {
+        SettingClickableRow(
+            title = stringResource(R.string.export_profile),
+            value = "",
+            onClick = onExportClick
+        )
+        SettingClickableRow(
+            title = stringResource(R.string.import_profile),
+            value = "",
+            onClick = onImportClick
+        )
+        SettingClickableRow(
+            title = stringResource(R.string.scan_qr),
+            value = "",
+            onClick = onScanQrClick
+        )
+        SettingClickableRow(
+            title = stringResource(R.string.share_qr),
+            value = "",
+            onClick = onShareQrClick
+        )
+    }
+
     // Разрешения для будильников и уведомлений
     SettingsSection(stringResource(R.string.section_permissions)) {
         PermissionsCard()
@@ -202,7 +401,87 @@ private fun MainSettingsContent(
             title = stringResource(R.string.version),
             value = state.versionName
         )
+        updateInfo?.let { UpdateCard(it) }
     }
+}
+
+/** Карточка доступного обновления. */
+@Composable
+private fun UpdateCard(info: UpdateInfo) {
+    val context = LocalContext.current
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = stringResource(R.string.update_available, "v${info.version}"),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            info.sha256?.let { sha ->
+                Text(
+                    text = stringResource(R.string.update_sha256, sha.take(16) + "…"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                )
+            }
+            Button(
+                onClick = {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(info.url))
+                    )
+                },
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                Text(stringResource(R.string.update_download))
+            }
+        }
+    }
+}
+
+/** Диалог с QR-кодом профиля. */
+@Composable
+private fun QrShareDialog(viewModel: SettingsViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val payload by produceState<String?>(initialValue = null) {
+        value = viewModel.qrPayload()
+    }
+    val bitmap = payload?.let { p ->
+        remember(p) { QrCodeGenerator.generate(p) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.qr_title)) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                when {
+                    payload == null -> Text(stringResource(R.string.loading))
+                    bitmap == null -> Text(stringResource(R.string.qr_too_large))
+                    else -> {
+                        Image(
+                            bitmap = bitmap!!.asImageBitmap(),
+                            contentDescription = stringResource(R.string.qr_title),
+                            modifier = Modifier.padding(8.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.qr_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.import_cancel)) }
+        }
+    )
 }
 
 @Composable
@@ -212,27 +491,30 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
             text = title,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(bottom = 4.dp)
+            modifier = Modifier.padding(bottom = 2.dp)
         )
         Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(4.dp)) { content() }
+            Column(modifier = Modifier.padding(2.dp)) { content() }
         }
     }
 }
 
 @Composable
 private fun ThemeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
-    Column(modifier = Modifier.padding(12.dp)) {
+    Column(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
         Text(stringResource(R.string.theme), style = MaterialTheme.typography.bodyLarge)
         ThemeMode.entries.forEach { mode ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(36.dp)
                     .clickable { onSelect(mode) }
-                    .padding(vertical = 4.dp)
             ) {
-                RadioButton(selected = mode == selected, onClick = { onSelect(mode) })
+                CompactRadioButton(selected = mode == selected, onClick = { onSelect(mode) })
                 Text(
                     when (mode) {
                         ThemeMode.SYSTEM -> stringResource(R.string.theme_system)
@@ -247,17 +529,20 @@ private fun ThemeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
 
 @Composable
 private fun LanguageSelector(selected: AppLanguage, onSelect: (AppLanguage) -> Unit) {
-    Column(modifier = Modifier.padding(12.dp)) {
+    Column(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
         Text(stringResource(R.string.language), style = MaterialTheme.typography.bodyLarge)
         AppLanguage.entries.forEach { lang ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(36.dp)
                     .clickable { onSelect(lang) }
-                    .padding(vertical = 4.dp)
             ) {
-                RadioButton(selected = lang == selected, onClick = { onSelect(lang) })
+                CompactRadioButton(selected = lang == selected, onClick = { onSelect(lang) })
                 Text(
                     when (lang) {
                         AppLanguage.SYSTEM -> stringResource(R.string.lang_system)
@@ -270,12 +555,39 @@ private fun LanguageSelector(selected: AppLanguage, onSelect: (AppLanguage) -> U
     }
 }
 
+/** Компактный индикатор радиокнопки 18dp (стандартный RadioButton занимает 48dp). */
+@Composable
+private fun CompactRadioButton(selected: Boolean, onClick: () -> Unit) {
+    val color = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Box(
+        modifier = Modifier
+            .size(18.dp)
+            .clip(CircleShape)
+            .border(2.dp, color, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(2.dp)
+    ) {
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(color)
+            )
+        }
+    }
+}
+
 @Composable
 private fun SettingSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, modifier = Modifier.weight(1f))
@@ -294,7 +606,7 @@ private fun SettingClickableRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -321,7 +633,7 @@ private fun SettingInfoRow(title: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, modifier = Modifier.weight(1f))
@@ -339,7 +651,7 @@ private fun CurrencyTaxEditor(
     var currencyText by remember(currency) { mutableStateOf(currency) }
     var taxText by remember(taxPercent) { mutableStateOf(taxPercent) }
 
-    Column(modifier = Modifier.padding(12.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
         OutlinedTextField(
             value = currencyText,
             onValueChange = {
@@ -393,7 +705,7 @@ private fun PermissionsCard() {
     ) { granted -> notifGranted = granted }
 
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(8.dp)) {
             PermissionRow(
                 title = stringResource(R.string.perm_exact_alarms),
                 granted = exactGranted,
@@ -433,7 +745,7 @@ private fun PermissionRow(title: String, granted: Boolean, onAllow: () -> Unit) 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {

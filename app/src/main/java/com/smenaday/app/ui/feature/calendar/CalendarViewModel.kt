@@ -24,6 +24,7 @@ import com.smenaday.app.core.model.domain.Reminder
 import com.smenaday.app.core.model.domain.ShiftPattern
 import com.smenaday.app.core.model.domain.ShiftType
 import com.smenaday.app.core.reminder.ReminderScheduler
+import com.smenaday.app.widget.WidgetScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,7 +52,8 @@ data class CalendarCache(
     val pattern: ShiftPattern,
     val shiftTypes: List<ShiftType>,
     val overrides: List<DayOverride>,
-    val notes: Map<LocalDate, List<Note>> = emptyMap()
+    val notes: Map<LocalDate, List<Note>> = emptyMap(),
+    val reminderDates: Set<LocalDate> = emptySet()
 )
 
 data class DayCell(
@@ -62,6 +64,7 @@ data class DayCell(
     val isWeekend: Boolean,
     val inCurrentMonth: Boolean,
     val hasNotes: Boolean = false,
+    val hasReminders: Boolean = false,
     val colorHex: String? = null
 )
 
@@ -97,32 +100,43 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     private val currentMonthRef = MutableStateFlow(YearMonth.now())
 
-    /** Заметки по всем датам текущего отображаемого месяца: Map<LocalDate, List<Note>>. */
-    private val notesMapFlow = combine(currentMonthRef, profileFlow) { _, p -> p }
-        .flatMapLatest { p ->
-            if (p == null) {
-                flowOf(emptyMap())
-            } else {
-                val dates = monthDates(currentMonthRef.value)
-                val flows = dates.map { date ->
-                    db.noteDao().getNotes(p.id, DateTimeConverters.localDateToUtcMillis(date))
-                        .map { list -> date to list.map { it.toDomain() } }
-                }
-                if (flows.isEmpty()) {
-                    flowOf(emptyMap())
+    private val remindersFlow = profileFlow.flatMapLatest { p ->
+        if (p == null) flowOf(emptyList())
+        else db.reminderDao().getByProfileId(p.id)
+    }
+
+    /** Диапазон дат, покрывающий все отображаемые месяцы (-36…+18 от текущего). */
+    private val notesRangeStart = YearMonth.now().minusMonths(36).atDay(1)
+    private val notesRangeEnd = YearMonth.now().plusMonths(18).atEndOfMonth()
+
+    /**
+     * Заметки и даты включённых напоминаний за весь отображаемый диапазон.
+     * Один range-запрос вместо ~30 запросов на каждый месяц.
+     */
+    private val notesRemindersFlow =
+        combine(profileFlow, remindersFlow) { p, reminders -> p to reminders }
+            .flatMapLatest { (p, reminders) ->
+                if (p == null) {
+                    flowOf(emptyMap<LocalDate, List<Note>>() to emptySet())
                 } else {
-                    combine(flows) { arr ->
-                        arr.filterIsInstance<Pair<LocalDate, List<Note>>>()
-                            .filter { it.second.isNotEmpty() }
-                            .toMap()
+                    val start = DateTimeConverters.localDateToUtcMillis(notesRangeStart)
+                    val end = DateTimeConverters.localDateToUtcMillis(notesRangeEnd)
+                    db.noteDao().getNotesInRange(p.id, start, end).map { entities ->
+                        val byDate = entities
+                            .groupBy { DateTimeConverters.utcMillisToLocalDate(it.dateUtc) }
+                            .mapValues { (_, list) -> list.map { it.toDomain() } }
+                        val reminderDates = reminders
+                            .filter { it.isEnabled }
+                            .map { DateTimeConverters.utcMillisToLocalDate(it.dateUtc) }
+                            .toSet()
+                        byDate to reminderDates
                     }
                 }
             }
-        }
 
     val cache: StateFlow<CalendarCache?> = combine(
-        profileFlow, patternFlow, shiftTypesFlow, overridesFlow, notesMapFlow
-    ) { profile, pattern, types, overrides, notes ->
+        profileFlow, patternFlow, shiftTypesFlow, overridesFlow, notesRemindersFlow
+    ) { profile, pattern, types, overrides, nr ->
         if (profile == null || pattern == null) {
             null
         } else {
@@ -131,7 +145,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 pattern = pattern.toDomain(),
                 shiftTypes = types.map { it.toDomain() },
                 overrides = overrides.map { it.toDomain() },
-                notes = notes
+                notes = nr.first,
+                reminderDates = nr.second
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -140,11 +155,6 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     /** Выбранный для Bottom Sheet день (null — sheet закрыт). */
     private val selectedDay = MutableStateFlow<LocalDate?>(null)
-
-    private val remindersFlow = profileFlow.flatMapLatest { p ->
-        if (p == null) flowOf(emptyList())
-        else db.reminderDao().getByProfileId(p.id)
-    }
 
     val daySheetState: StateFlow<DaySheetState?> = combine(selectedDay, cache, remindersFlow) { date, c, reminders ->
         if (date == null || c == null) {
@@ -187,6 +197,14 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         currentMonth.value = YearMonth.now()
     }
 
+    /** Позиция скролла списка месяцев (восстановление при возврате на экран). */
+    var savedScrollPosition: Pair<Int, Int>? = null
+        private set
+
+    fun saveScrollPosition(index: Int, offset: Int) {
+        savedScrollPosition = index to offset
+    }
+
     // ---------- Bottom Sheet: выбор дня и обработчики ----------
 
     fun onDayClick(date: LocalDate) {
@@ -195,11 +213,6 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     fun onSheetDismiss() {
         selectedDay.value = null
-    }
-
-    /** Все даты отображаемого месяца (для загрузки заметок). */
-    private fun monthDates(month: YearMonth): List<LocalDate> {
-        return (1..month.lengthOfMonth()).map { month.atDay(it) }
     }
 
     private suspend fun upsertOverride(
@@ -244,6 +257,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             AlarmScheduler.scheduleNextAlarm(app)
             ReminderScheduler.scheduleAll(app)
+            WidgetScheduler.scheduleNow(app)
         }
     }
 
@@ -254,6 +268,14 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             val shiftType = c.shiftTypes.firstOrNull { it.category == category } ?: return@launch
             val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
             val existing = c.overrides.firstOrNull { it.dateUtc == dateUtc }
+            // Повторный тап по типу, который уже даёт цикл, — не создаём override
+            if (existing == null &&
+                ShiftCalculator.getEffectiveDay(
+                    c.profile.id, date, c.pattern, c.overrides, c.shiftTypes
+                ).category == category
+            ) {
+                return@launch
+            }
             // При смене категории сбрасываем кастомное время, будильник сохраняем
             upsertOverride(
                 date = date,
@@ -279,6 +301,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     ).category
                 }?.id
                 ?: return@launch
+            // null-время без существующего override — день и так на дефолте, override не нужен
+            if (start == null && end == null && existing == null) return@launch
             upsertOverride(
                 date = date,
                 shiftTypeId = shiftTypeId,
@@ -303,6 +327,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     ).category
                 }?.id
                 ?: return@launch
+            // «По правилу» при отсутствии override — уже так, override не создаём
+            if (time == null && existing?.manualAlarmTime == null) return@launch
             upsertOverride(
                 date = date,
                 shiftTypeId = shiftTypeId,
@@ -435,6 +461,21 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Кэш ячеек месяцев (LRU ~12): скролл туда-обратно не пересчитывает
+     * сетку. Ключ включает CalendarCache — при изменении данных кэш
+     * автоматически «протухает» (новый экземпляр кэша).
+     */
+    private val monthCellsCache = object :
+        LinkedHashMap<Pair<CalendarCache, YearMonth>, List<DayCell>>(16, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<Pair<CalendarCache, YearMonth>, List<DayCell>>?
+        ): Boolean = size > 12
+    }
+
+    fun buildMonthDaysCached(yearMonth: YearMonth, c: CalendarCache): List<DayCell> =
+        monthCellsCache.getOrPut(c to yearMonth) { buildMonthDays(yearMonth, c) }
+
     /** Строит ячейки сетки для месяца (6 недель x 7 дней, понедельник — первый). */
     fun buildMonthDays(yearMonth: YearMonth, c: CalendarCache): List<DayCell> {
         val firstOfMonth = yearMonth.atDay(1)
@@ -475,6 +516,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 isWeekend = date.dayOfWeek.value >= 6,
                 inCurrentMonth = true,
                 hasNotes = !c.notes[date].isNullOrEmpty(),
+                hasReminders = date in c.reminderDates,
                 colorHex = typeColor
             )
         }

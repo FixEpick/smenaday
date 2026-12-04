@@ -60,6 +60,10 @@
     <string name="by_shift_type">By shift type</string>
     <string name="forecast_prefix">Forecast for</string>
     <string name="forecast_text">Forecast for %1$s: ~ %2$d h, ~ %3$s</string>
+    <string name="shifts_by_month">Shifts by month</string>
+    <string name="earnings_by_month">Earnings by month</string>
+    <string name="chart_mode_shifts">Shifts</string>
+    <string name="chart_mode_money">Money</string>
     <string name="shifts_short">sh.</string>
     <string name="hours_short">h</string>
 
@@ -147,4 +151,48 @@
     <string name="add_reminder">Add reminder</string>
     <string name="reminder_hint">Reminder text</string>
     <string name="reminder_time_btn">Time: %1$s</string>
+
+    <!-- Widget -->
+    <string name="widget_today">Today</string>
+    <string name="widget_tomorrow">Tomorrow</string>
+    <string name="widget_next_shift">Next shift</string>
+    <string name="widget_left">%1$s left</string>
+    <string name="widget_in">in %1$s</string>
+    <string name="widget_net_pay">Take-home</string>
+    <string name="widget_stat_hours">Hours</string>
+    <string name="widget_stat_night">Night</string>
+    <string name="widget_stat_overtime">Overtime</string>
+    <string name="widget_hours_unit">h</string>
+    <string name="widget_shifts_unit">sh</string>
+    <string name="widget_no_data">No data</string>
+    <string name="widget_desc_small">Shift — small (2×2)</string>
+    <string name="widget_desc_medium">Shift — medium (4×2)</string>
+    <string name="widget_desc_large">Shift — large (4×4)</string>
+
+    <!-- Data: export / import / QR -->
+    <string name="section_data">Data</string>
+    <string name="export_profile">Export profile</string>
+    <string name="import_profile">Import profile</string>
+    <string name="share_qr">Share QR code</string>
+    <string name="scan_qr">Scan QR code</string>
+    <string name="qr_scan_failed">Could not open QR scanner</string>
+    <string name="qr_scan_invalid">QR code does not contain a Smenaday profile</string>
+    <string name="export_success">Profile exported</string>
+    <string name="export_failed">Export failed</string>
+    <string name="import_success">Profile imported</string>
+    <string name="import_success_replaced">Profile updated</string>
+    <string name="import_failed">Import error: %1$s</string>
+    <string name="import_conflict_title">Profile already exists</string>
+    <string name="import_conflict_message">Profile "%1$s" already exists. Replace it or add as new?</string>
+    <string name="import_update">Update</string>
+    <string name="import_add_new">Add as new</string>
+    <string name="import_cancel">Cancel</string>
+    <string name="qr_title">Share profile</string>
+    <string name="qr_too_large">Profile is too large for a QR code. Use file export.</string>
+    <string name="qr_hint">Scan the code in Smenaday app on another device</string>
+
+    <!-- Updates -->
+    <string name="update_available">Update %1$s available</string>
+    <string name="update_download">Download</string>
+    <string name="update_sha256">SHA-256: %1$s</string>
 </resources>

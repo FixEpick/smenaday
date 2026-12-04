@@ -39,6 +39,13 @@ data class CategoryStats(
     val pay: Double
 )
 
+/** Столбик гистограммы: месяц, количество смен и доход на руки. */
+data class MonthBar(
+    val month: YearMonth,
+    val shifts: Int,
+    val netPay: Double
+)
+
 data class StatsUiState(
     val isLoading: Boolean = true,
     val month: YearMonth? = null,
@@ -52,7 +59,8 @@ data class StatsUiState(
     val categories: List<CategoryStats> = emptyList(),
     val forecastHours: Double = 0.0,
     val forecastNetPay: Double = 0.0,
-    val forecastMonth: java.time.Month? = null
+    val forecastMonth: java.time.Month? = null,
+    val monthlyShifts: List<MonthBar> = emptyList()
 )
 
 class StatsViewModel(application: Application) : AndroidViewModel(application) {
@@ -144,6 +152,16 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        // Гистограмма: количество смен за последние 6 месяцев (включая выбранный)
+        val monthlyShifts = (0..5).map { back ->
+            val m = month.minusMonths((5 - back).toLong())
+            val r = StatsCalculator.calculateStats(
+                StatsPeriod(m.atDay(1), m.plusMonths(1).atDay(1)),
+                p, shiftTypes, pat, ovs, s
+            )
+            MonthBar(m, r.totalShifts, r.netPay)
+        }
+
         // Прогноз на следующий месяц
         val forecast = ForecastCalculator.forecastNextMonth(
             profile = p,
@@ -166,7 +184,8 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             categories = categories,
             forecastHours = forecast.totalHours,
             forecastNetPay = forecast.netPay,
-            forecastMonth = month.plusMonths(1).month
+            forecastMonth = month.plusMonths(1).month,
+            monthlyShifts = monthlyShifts
         )
     }
 

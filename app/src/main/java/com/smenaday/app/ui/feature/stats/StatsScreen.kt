@@ -1,16 +1,20 @@
 package com.smenaday.app.ui.feature.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -26,6 +30,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -38,7 +45,9 @@ import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.ui.theme.ShiftColors
 import com.smenaday.app.ui.util.monthNameOblique
 import com.smenaday.app.ui.util.monthTitle
+import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
@@ -49,7 +58,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { viewModel.previousMonth() }) {
@@ -184,7 +193,145 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                     )
                 }
             }
+
+            // Гистограмма: смены/заработок за последние 6 месяцев
+            if (state.monthlyShifts.isNotEmpty()) {
+                item {
+                    MonthlyShiftsChart(state.monthlyShifts, state.month)
+                }
+            }
         }
+    }
+}
+
+/** Столбчатая диаграмма по месяцам: смены или заработок. */
+@Composable
+private fun MonthlyShiftsChart(
+    bars: List<MonthBar>,
+    selectedMonth: java.time.YearMonth?
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    var moneyMode by remember { mutableStateOf(false) }
+
+    fun barValue(bar: MonthBar): Double =
+        if (moneyMode) bar.netPay else bar.shifts.toDouble()
+
+    fun barLabel(bar: MonthBar): String =
+        if (moneyMode) compactMoney(bar.netPay, locale) else bar.shifts.toString()
+
+    val maxValue = bars.maxOfOrNull { barValue(it) }?.coerceAtLeast(1.0) ?: 1.0
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(
+                        if (moneyMode) R.string.earnings_by_month else R.string.shifts_by_month
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                // Компактный переключатель режима
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(2.dp)
+                ) {
+                    ChartModeButton(
+                        label = stringResource(R.string.chart_mode_shifts),
+                        selected = !moneyMode
+                    ) {
+                        moneyMode = false
+                    }
+                    ChartModeButton(
+                        label = stringResource(R.string.chart_mode_money),
+                        selected = moneyMode
+                    ) {
+                        moneyMode = true
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                bars.forEach { bar ->
+                    val value = barValue(bar)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = barLabel(bar),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val barHeight = if (value > 0) {
+                            (value * 96 / maxValue).toInt().coerceAtLeast(8)
+                        } else {
+                            4
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(barHeight.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(
+                                    if (bar.month == selectedMonth) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                    }
+                                )
+                        )
+                        Text(
+                            text = bar.month.month
+                                .getDisplayName(TextStyle.SHORT, locale)
+                                .replace(".", ""),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Компактная кнопка переключателя режима графика. */
+@Composable
+private fun ChartModeButton(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (selected) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    )
+}
+
+/** Компактная сумма для подписи над столбиком: "171 тыс." / "850". */
+private fun compactMoney(value: Double, locale: Locale): String {
+    return if (value >= 1000) {
+        val suffix = if (locale.language == "ru") "тыс." else "k"
+        "${(value / 1000).roundToInt()} $suffix"
+    } else {
+        value.toInt().toString()
     }
 }
 

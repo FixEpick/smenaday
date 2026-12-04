@@ -1,5 +1,6 @@
 package com.smenaday.app
 
+import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
@@ -7,8 +8,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.smenaday.app.core.alarm.AlarmScheduler
 import com.smenaday.app.core.alarm.NotificationHelper
@@ -19,6 +23,8 @@ import com.smenaday.app.core.datastore.UiSettings
 import com.smenaday.app.core.datastore.UiSettingsRepository
 import com.smenaday.app.core.reminder.ReminderScheduler
 import com.smenaday.app.ui.navigation.MainScreen
+import com.smenaday.app.core.updater.UpdateChecker
+import com.smenaday.app.widget.WidgetScheduler
 import com.smenaday.app.ui.theme.SmenadayTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -58,6 +64,9 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             AlarmScheduler.scheduleNextAlarm(this@MainActivity)
             ReminderScheduler.scheduleAll(this@MainActivity)
+            WidgetScheduler.ensurePeriodic(this@MainActivity)
+            WidgetScheduler.scheduleNow(this@MainActivity)
+            UpdateChecker.check(this@MainActivity)
         }
         setContent {
             val settings by uiSettingsRepository.settings.collectAsState(initial = UiSettings())
@@ -67,6 +76,17 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
             SmenadayTheme(darkTheme = darkTheme, dynamicColor = settings.dynamicColor) {
+                // Статус-бар/навигация: светлые иконки в тёмной теме, тёмные — в светлой.
+                // enableEdgeToEdge() определяет тему по системе, поэтому переопределяем
+                // явно при смене themeMode приложения.
+                val view = LocalView.current
+                val window = (view.context as Activity).window
+                SideEffect {
+                    WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = !darkTheme
+                        isAppearanceLightNavigationBars = !darkTheme
+                    }
+                }
                 MainScreen()
             }
         }

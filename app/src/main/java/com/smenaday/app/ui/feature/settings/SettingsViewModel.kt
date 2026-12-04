@@ -18,9 +18,15 @@ import com.smenaday.app.core.database.entity.ProfileSettingsEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.domain.DateTimeConverters
+import com.smenaday.app.core.export.ImportMode
+import com.smenaday.app.core.export.ImportResult
+import com.smenaday.app.core.export.ProfileTransfer
+import com.smenaday.app.core.updater.UpdateChecker
+import com.smenaday.app.core.updater.UpdateInfo
 import com.smenaday.app.core.domain.ShiftCalculator
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.reminder.ReminderScheduler
+import com.smenaday.app.widget.WidgetScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +50,9 @@ data class SettingsUiState(
     val shiftTypes: List<ShiftTypeEntity> = emptyList(),
     val cycleDays: List<ShiftCategory> = emptyList()
 )
+
+/** Событие для UI после импорта профиля. */
+data class ImportEvent(val result: ImportResult)
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -85,6 +94,78 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             cycleDays = pattern?.let { ShiftCalculator.parseSequence(it.sequence) }.orEmpty()
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
+
+    // ---------- Export / Import / QR ----------
+
+    /** JSON профиля для сохранения в файл. */
+    suspend fun exportJson(): String = ProfileTransfer.exportJson(getApplication())
+
+    /** Сжатый Base64-payload для QR; null — профиль слишком большой для QR. */
+    suspend fun qrPayload(): String? = ProfileTransfer.exportQrPayload(getApplication())
+
+    private var pendingImport: Pair<String, String>? = null // json to conflictName
+
+    /** Имя существующего профиля при конфликте, иначе null. */
+    private val _importConflict = MutableStateFlow<String?>(null)
+    val importConflict: StateFlow<String?> = _importConflict
+
+    /** Результат последнего импорта (для snackbar/диалога). */
+    private val _importEvent = MutableStateFlow<ImportEvent?>(null)
+    val importEvent: StateFlow<ImportEvent?> = _importEvent
+
+    fun onImportText(text: String) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val conflictName = ProfileTransfer.findConflict(app, text)
+            if (conflictName != null) {
+                pendingImport = text to conflictName
+                _importConflict.value = conflictName
+            } else {
+                performImport(text, ImportMode.ADD_AS_NEW)
+            }
+        }
+    }
+
+    fun resolveImportConflict(mode: ImportMode) {
+        val pending = pendingImport ?: return
+        pendingImport = null
+        _importConflict.value = null
+        performImport(pending.first, mode)
+    }
+
+    fun cancelImportConflict() {
+        pendingImport = null
+        _importConflict.value = null
+    }
+
+    fun consumeImportEvent() {
+        _importEvent.value = null
+    }
+
+    private fun performImport(text: String, mode: ImportMode) {
+        viewModelScope.launch {
+            val result = ProfileTransfer.importProfile(getApplication(), text, mode)
+            if (result is ImportResult.Success) {
+                rescheduleAlarms()
+            }
+            _importEvent.value = ImportEvent(result)
+        }
+    }
+
+    // ---------- Updates ----------
+
+    private val _updateInfo = MutableStateFlow<UpdateInfo?>(null)
+    val updateInfo: StateFlow<UpdateInfo?> = _updateInfo
+
+    init {
+        checkForUpdates()
+    }
+
+    fun checkForUpdates() {
+        viewModelScope.launch {
+            _updateInfo.value = UpdateChecker.check(getApplication())
+        }
+    }
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { uiSettingsRepository.setThemeMode(mode) }
@@ -147,6 +228,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             AlarmScheduler.scheduleNextAlarm(app)
             ReminderScheduler.scheduleAll(app)
+            WidgetScheduler.scheduleNow(app)
         }
     }
 

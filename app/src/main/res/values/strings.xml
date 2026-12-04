@@ -59,6 +59,10 @@
     <string name="by_shift_type">По типам смен</string>
     <string name="forecast_prefix">Прогноз на</string>
     <string name="forecast_text">Прогноз на %1$s: ~ %2$d ч, ~ %3$s</string>
+    <string name="shifts_by_month">Смены по месяцам</string>
+    <string name="earnings_by_month">Заработок по месяцам</string>
+    <string name="chart_mode_shifts">Смены</string>
+    <string name="chart_mode_money">Деньги</string>
     <string name="shifts_short">см.</string>
     <string name="hours_short">ч.</string>
 
@@ -146,4 +150,48 @@
     <string name="add_reminder">Добавить напоминание</string>
     <string name="reminder_hint">Текст напоминания</string>
     <string name="reminder_time_btn">Время: %1$s</string>
+
+    <!-- Widget -->
+    <string name="widget_today">Сегодня</string>
+    <string name="widget_tomorrow">Завтра</string>
+    <string name="widget_next_shift">Следующая смена</string>
+    <string name="widget_left">осталось %1$s</string>
+    <string name="widget_in">через %1$s</string>
+    <string name="widget_net_pay">На руки</string>
+    <string name="widget_stat_hours">Часов</string>
+    <string name="widget_stat_night">Ночных</string>
+    <string name="widget_stat_overtime">Перераб.</string>
+    <string name="widget_hours_unit">ч</string>
+    <string name="widget_shifts_unit">см</string>
+    <string name="widget_no_data">Нет данных</string>
+    <string name="widget_desc_small">Смена — маленький (2×2)</string>
+    <string name="widget_desc_medium">Смена — средний (4×2)</string>
+    <string name="widget_desc_large">Смена — большой (4×4)</string>
+
+    <!-- Data: export / import / QR -->
+    <string name="section_data">Данные</string>
+    <string name="export_profile">Экспортировать профиль</string>
+    <string name="import_profile">Импортировать профиль</string>
+    <string name="share_qr">Поделиться QR-кодом</string>
+    <string name="scan_qr">Сканировать QR-код</string>
+    <string name="qr_scan_failed">Не удалось открыть сканер QR-кодов</string>
+    <string name="qr_scan_invalid">QR-код не содержит профиль СменаДэй</string>
+    <string name="export_success">Профиль экспортирован</string>
+    <string name="export_failed">Не удалось экспортировать</string>
+    <string name="import_success">Профиль импортирован</string>
+    <string name="import_success_replaced">Профиль обновлён</string>
+    <string name="import_failed">Ошибка импорта: %1$s</string>
+    <string name="import_conflict_title">Профиль уже существует</string>
+    <string name="import_conflict_message">Профиль «%1$s» уже есть в приложении. Заменить его или добавить как новый?</string>
+    <string name="import_update">Обновить</string>
+    <string name="import_add_new">Добавить как новый</string>
+    <string name="import_cancel">Отмена</string>
+    <string name="qr_title">Поделиться профилем</string>
+    <string name="qr_too_large">Профиль слишком большой для QR-кода. Используйте экспорт в файл.</string>
+    <string name="qr_hint">Отсканируйте код в приложении «СменаДэй» на другом устройстве</string>
+
+    <!-- Updates -->
+    <string name="update_available">Доступно обновление %1$s</string>
+    <string name="update_download">Скачать</string>
+    <string name="update_sha256">SHA-256: %1$s</string>
 </resources>

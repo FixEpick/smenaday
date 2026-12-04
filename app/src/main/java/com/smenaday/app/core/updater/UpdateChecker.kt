@@ -1,0 +1,130 @@
+package com.smenaday.app.core.updater
+
+import android.content.Context
+import com.smenaday.app.BuildConfig
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Информация о доступном обновлении. */
+data class UpdateInfo(
+    val version: String,
+    val url: String,
+    val sha256: String?
+)
+
+/**
+ * Проверка обновлений через GitHub Releases.
+ * Результат кэшируется в SharedPreferences на 24 часа,
+ * чтобы не спамить API при каждом запуске.
+ */
+object UpdateChecker {
+
+    private const val REPO = "FixEpick/smenaday"
+    private const val API_URL = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val CACHE_PREFS = "update_cache"
+    private const val KEY_TIMESTAMP = "check_timestamp"
+    private const val KEY_VERSION = "version"
+    private const val KEY_URL = "url"
+    private const val KEY_SHA256 = "sha256"
+    private const val CACHE_TTL_MS = 24L * 60 * 60 * 1000
+
+    /**
+     * Проверяет обновления (не чаще раза в 24ч по кэшу).
+     * Возвращает [UpdateInfo], если доступна более новая версия, иначе null.
+     */
+    suspend fun check(context: Context): UpdateInfo? {
+        val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+
+        // Свежий кэш — не ходим в сеть
+        if (now - prefs.getLong(KEY_TIMESTAMP, 0L) < CACHE_TTL_MS) {
+            return cached(appContext)
+        }
+
+        val info = try {
+            fetchLatest()
+        } catch (t: Throwable) {
+            android.util.Log.w("UpdateChecker", "fetch failed", t)
+            null
+        }
+
+        if (info != null) {
+            prefs.edit()
+                .putLong(KEY_TIMESTAMP, now)
+                .putString(KEY_VERSION, info.version)
+                .putString(KEY_URL, info.url)
+                .putString(KEY_SHA256, info.sha256)
+                .apply()
+            return if (isNewer(info.version, BuildConfig.VERSION_NAME)) info else null
+        }
+        // Сеть недоступна — отдаём кэш, если он есть
+        prefs.edit().putLong(KEY_TIMESTAMP, now).apply()
+        return cached(appContext)
+    }
+
+    /** Кэшированная информация об обновлении (без сети). */
+    fun cached(context: Context): UpdateInfo? {
+        val prefs = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
+        val version = prefs.getString(KEY_VERSION, null) ?: return null
+        val url = prefs.getString(KEY_URL, null) ?: return null
+        if (!isNewer(version, BuildConfig.VERSION_NAME)) return null
+        return UpdateInfo(
+            version = version,
+            url = url,
+            sha256 = prefs.getString(KEY_SHA256, null)
+        )
+    }
+
+    // ---------- internals ----------
+
+    private fun fetchLatest(): UpdateInfo? {
+        val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8000
+            readTimeout = 8000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "SmenadayApp")
+        }
+        return try {
+            if (conn.responseCode != 200) return null
+            val body = conn.inputStream.bufferedReader().readText()
+            val json = JSONObject(body)
+            val tag = json.optString("tag_name").removePrefix("v")
+            val url = json.optString("html_url")
+            if (tag.isEmpty() || url.isEmpty()) return null
+            UpdateInfo(version = tag, url = url, sha256 = extractSha256(json))
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Ищет SHA-256 в теле релиза или в именах ассетов. */
+    private fun extractSha256(json: JSONObject): String? {
+        val body = json.optString("body", "")
+        Regex("""(?i)sha-?256[:\s]+([a-f0-9]{64})""").find(body)?.let {
+            return it.groupValues[1]
+        }
+        val assets = json.optJSONArray("assets") ?: return null
+        for (i in 0 until assets.length()) {
+            val name = assets.getJSONObject(i).optString("name", "")
+            Regex("""([a-f0-9]{64})""").find(name)?.let { return it.groupValues[1] }
+        }
+        return null
+    }
+
+    /** Сравнение версий "1.2.3" > "1.2.0"; суффиксы (-beta) игнорируются. */
+    fun isNewer(remote: String, current: String): Boolean {
+        fun parse(v: String): List<Int> = v.substringBefore('-')
+            .split('.')
+            .map { it.toIntOrNull() ?: 0 }
+        val r = parse(remote)
+        val c = parse(current)
+        for (i in 0 until maxOf(r.size, c.size)) {
+            val rv = r.getOrElse(i) { 0 }
+            val cv = c.getOrElse(i) { 0 }
+            if (rv != cv) return rv > cv
+        }
+        return false
+    }
+}
