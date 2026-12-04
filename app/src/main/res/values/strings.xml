@@ -189,6 +189,14 @@
     <string name="restore_confirm_yes">Да</string>
     <string name="restore_success">Данные успешно восстановлены</string>
     <string name="restore_failed">Не удалось восстановить: %1$s</string>
+    <string name="sync_send">Принять профиль (Wi-Fi)</string>
+    <string name="sync_scan">Сканировать для синхронизации</string>
+    <string name="sync_send_title">Отправка профиля</string>
+    <string name="sync_dialog_hint">Отсканируйте этот код на другом телефоне в той же Wi-Fi сети</string>
+    <string name="sync_waiting">Ожидание подключения…</string>
+    <string name="sync_sent">Профиль отправлен!</string>
+    <string name="sync_no_wifi">Не удалось запустить сервер — проверьте Wi-Fi</string>
+    <string name="sync_fetch_failed">Не удалось получить профиль по этой ссылке</string>
     <string name="export_profile">Экспортировать профиль</string>
     <string name="import_profile">Импортировать профиль</string>
     <string name="share_qr">Поделиться QR-кодом</string>

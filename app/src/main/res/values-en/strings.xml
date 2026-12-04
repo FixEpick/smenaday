@@ -190,6 +190,14 @@
     <string name="restore_confirm_yes">Yes</string>
     <string name="restore_success">Data restored successfully</string>
     <string name="restore_failed">Restore failed: %1$s</string>
+    <string name="sync_send">Receive profile (Wi-Fi)</string>
+    <string name="sync_scan">Scan to sync</string>
+    <string name="sync_send_title">Send profile</string>
+    <string name="sync_dialog_hint">Scan this code on another phone in the same Wi-Fi network</string>
+    <string name="sync_waiting">Waiting for connection…</string>
+    <string name="sync_sent">Profile sent!</string>
+    <string name="sync_no_wifi">Could not start server — check Wi-Fi</string>
+    <string name="sync_fetch_failed">Could not fetch profile from this link</string>
     <string name="export_profile">Export profile</string>
     <string name="import_profile">Import profile</string>
     <string name="share_qr">Share QR code</string>

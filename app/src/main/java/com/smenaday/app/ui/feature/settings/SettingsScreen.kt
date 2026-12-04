@@ -88,6 +88,8 @@ import com.smenaday.app.core.export.ImportMode
 import com.smenaday.app.core.export.ImportResult
 import com.smenaday.app.core.export.ProfileTransfer
 import com.smenaday.app.core.export.QrCodeGenerator
+import com.smenaday.app.core.sync.SyncManager
+import com.smenaday.app.core.sync.SyncSession
 import com.smenaday.app.core.updater.UpdateInfo
 import com.smenaday.app.ui.components.CycleBuilder
 import com.smenaday.app.ui.components.CycleStartPicker
@@ -107,6 +109,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
     var page by remember { mutableStateOf(SettingsPage.MAIN) }
     var showProfileDialog by remember { mutableStateOf(false) }
     var showQrDialog by remember { mutableStateOf(false) }
+    var showSyncSendDialog by remember { mutableStateOf(false) }
     /** JSON полного бэкапа, ожидающий подтверждения восстановления. */
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -167,6 +170,52 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     val json = raw?.let { ProfileTransfer.decodeQrPayload(it) }
                     if (json != null) {
                         viewModel.onImportText(json)
+                    } else {
+                        android.widget.Toast.makeText(
+                            context, context.getString(R.string.qr_scan_invalid),
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+                .addOnFailureListener { e ->
+                    val canceled = (e as? ApiException)?.statusCode == CommonStatusCodes.CANCELED
+                    if (!canceled) {
+                        android.widget.Toast.makeText(
+                            context, context.getString(R.string.qr_scan_failed),
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+        }
+    }
+
+    // Сканер для Wi-Fi синхронизации: http-URL -> fetch профиля, иначе -> профиль/QR
+    val syncScanLauncher: () -> Unit = {
+        val activity = context as? Activity
+        if (activity == null) {
+            android.widget.Toast.makeText(
+                context, context.getString(R.string.qr_scan_failed),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            GmsBarcodeScanning.getClient(activity)
+                .startScan()
+                .addOnSuccessListener { result ->
+                    val raw = result.rawValue
+                    if (raw != null && raw.startsWith("http")) {
+                        scope.launch {
+                            val json = SyncManager.fetchProfile(raw)
+                            if (json != null) {
+                                viewModel.onImportText(json)
+                            } else {
+                                android.widget.Toast.makeText(
+                                    context, context.getString(R.string.sync_fetch_failed),
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    } else if (raw != null) {
+                        viewModel.onImportText(raw)
                     } else {
                         android.widget.Toast.makeText(
                             context, context.getString(R.string.qr_scan_invalid),
@@ -288,7 +337,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     onShareQrClick = { showQrDialog = true },
                     onRestoreClick = {
                         restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                    }
+                    },
+                    onSyncSendClick = { showSyncSendDialog = true },
+                    onSyncScanClick = syncScanLauncher
                 )
                 SettingsPage.SHIFT_TYPES -> ShiftTypesContent(
                     shiftTypes = state.shiftTypes,
@@ -376,6 +427,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             onDismiss = { showQrDialog = false }
         )
     }
+
+    // Диалог Wi-Fi синхронизации (отправка профиля)
+    if (showSyncSendDialog) {
+        SyncSendDialog(onDismiss = { showSyncSendDialog = false })
+    }
 }
 
 @Composable
@@ -391,7 +447,9 @@ private fun MainSettingsContent(
     onImportClick: () -> Unit,
     onScanQrClick: () -> Unit,
     onShareQrClick: () -> Unit,
-    onRestoreClick: () -> Unit
+    onRestoreClick: () -> Unit,
+    onSyncSendClick: () -> Unit,
+    onSyncScanClick: () -> Unit
 ) {
     // Внешний вид
     SettingsSection(stringResource(R.string.section_appearance)) {
@@ -487,6 +545,16 @@ private fun MainSettingsContent(
             title = stringResource(R.string.restore_backup),
             value = "",
             onClick = onRestoreClick
+        )
+        SettingClickableRow(
+            title = stringResource(R.string.sync_send),
+            value = "",
+            onClick = onSyncSendClick
+        )
+        SettingClickableRow(
+            title = stringResource(R.string.sync_scan),
+            value = "",
+            onClick = onSyncScanClick
         )
     }
 
@@ -986,6 +1054,82 @@ private fun ScheduleContent(
             Text(stringResource(R.string.save))
         }
     }
+}
+
+/** Диалог отправки профиля по Wi-Fi: QR с http://IP:8080/PIN + статус сервера. */
+@Composable
+private fun SyncSendDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var session by remember { mutableStateOf<SyncSession?>(null) }
+    var sent by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        session = SyncManager.startServer(context) { sent = true }
+        if (session == null) failed = true
+    }
+    DisposableEffect(Unit) {
+        onDispose { session?.stop() }
+    }
+    LaunchedEffect(sent) {
+        if (sent) {
+            android.widget.Toast.makeText(
+                context, context.getString(R.string.sync_sent),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.sync_send_title)) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val url = session?.url
+                if (url != null && !sent) {
+                    val bitmap = remember(url) { QrCodeGenerator.generate(url, 512) }
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "Wi-Fi sync QR",
+                            modifier = Modifier.size(220.dp)
+                        )
+                    }
+                    Text(
+                        text = url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.sync_dialog_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.sync_waiting),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                } else if (sent) {
+                    Text(stringResource(R.string.sync_sent))
+                } else if (failed) {
+                    Text(
+                        stringResource(R.string.sync_no_wifi),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    Text(stringResource(R.string.loading))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.done))
+            }
+        }
+    )
 }
 
 @Composable
