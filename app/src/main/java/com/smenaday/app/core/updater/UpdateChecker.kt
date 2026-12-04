@@ -3,6 +3,8 @@ package com.smenaday.app.core.updater
 import android.content.Context
 import com.smenaday.app.BuildConfig
 import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -44,7 +46,7 @@ object UpdateChecker {
         }
 
         val info = try {
-            fetchLatest()
+            withContext(Dispatchers.IO) { fetchLatest() }
         } catch (t: Throwable) {
             android.util.Log.w("UpdateChecker", "fetch failed", t)
             null

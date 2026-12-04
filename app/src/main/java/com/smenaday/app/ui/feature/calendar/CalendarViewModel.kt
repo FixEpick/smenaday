@@ -8,14 +8,25 @@ import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.database.entity.DayOverrideEntity
 import com.smenaday.app.core.database.entity.NoteEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
+import com.smenaday.app.core.database.entity.ProfileSettingsEntity
 import com.smenaday.app.core.database.entity.ReminderEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
+import com.smenaday.app.R
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.domain.CurrentShiftResolver
+import com.smenaday.app.core.domain.StatsCalculator
+import com.smenaday.app.core.domain.StatsPeriod
 import com.smenaday.app.core.domain.DateTimeConverters
 import com.smenaday.app.core.domain.EffectiveDay
 import com.smenaday.app.core.domain.ShiftCalculator
+import com.smenaday.app.core.export.MonthPdfExporter
+import com.smenaday.app.core.export.PdfDayCell
+import com.smenaday.app.core.export.PdfLegendItem
 import com.smenaday.app.core.model.ShiftCategory
+import com.smenaday.app.ui.theme.ShiftColors
+import com.smenaday.app.ui.util.monthTitle
+import androidx.compose.ui.graphics.toArgb
+import kotlinx.coroutines.flow.first
 import com.smenaday.app.core.model.domain.DayOverride
 import com.smenaday.app.core.model.domain.Note
 import com.smenaday.app.core.model.domain.Profile
@@ -559,7 +570,104 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    // ---------- PDF-экспорт месяца ----------
+
+    /**
+     * Собирает PDF календаря за указанный месяц.
+     * Возвращает байты PDF или null, если нет профиля/паттерна.
+     */
+    suspend fun exportMonthPdf(month: YearMonth): ByteArray? {
+        val profileEntity = db.profileDao().getAll().first().firstOrNull() ?: return null
+        val patternEntity = db.shiftPatternDao()
+            .getByProfileId(profileEntity.id).first() ?: return null
+        val types = db.shiftTypeDao().getShiftTypes(profileEntity.id).first()
+            .map { it.toDomain() }
+        val overrides = db.dayOverrideDao()
+            .getOverridesForMonth(profileEntity.id, 0L, Long.MAX_VALUE).first()
+            .map { it.toDomain() }
+        val settings = db.profileSettingsDao()
+            .getByProfileId(profileEntity.id).first()?.toDomain()
+
+        val profile = profileEntity.toDomain()
+        val pattern = patternEntity.toDomain()
+        val cache = CalendarCache(
+            profile = profile,
+            pattern = pattern,
+            shiftTypes = types,
+            overrides = overrides
+        )
+        val cells = buildMonthDays(month, cache)
+
+        val stats = StatsCalculator.calculateStats(
+            period = StatsPeriod(month.atDay(1), month.plusMonths(1).atDay(1)),
+            profile = profile,
+            shiftTypes = types,
+            pattern = pattern,
+            overrides = overrides,
+            settings = settings
+        )
+        val app = getApplication<Application>()
+        val statsLine = app.getString(
+            R.string.pdf_stats_line,
+            "%.1f".format(stats.totalHours),
+            formatPdfMoney(stats.netPay, settings?.currencySymbol ?: "₽")
+        )
+
+        val pdfDays = cells.map { cell ->
+            val colorInt = cell.colorHex?.let {
+                runCatching { android.graphics.Color.parseColor(it) }.getOrNull()
+            } ?: cell.effective?.let {
+                ShiftColors.forCategory(it.category).toArgb()
+            }
+            PdfDayCell(
+                dayOfMonth = cell.dayOfMonth,
+                inMonth = cell.inCurrentMonth,
+                isToday = cell.isToday,
+                isWeekend = cell.isWeekend,
+                shiftColor = if (cell.effective?.category == ShiftCategory.OFF) null else colorInt,
+                isOff = cell.effective?.category == ShiftCategory.OFF
+            )
+        }
+        val legend = types.map { t ->
+            PdfLegendItem(
+                color = runCatching { android.graphics.Color.parseColor(t.color) }
+                    .getOrNull() ?: ShiftColors.forCategory(t.category).toArgb(),
+                name = t.displayName.ifBlank { t.category.name }
+            )
+        }
+        val weekdayLabels = (1..7).map { day ->
+            java.time.DayOfWeek.of(day)
+                .getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
+        }
+
+        return MonthPdfExporter.buildPdf(
+            monthTitle = monthTitle(month, java.util.Locale.getDefault()),
+            profileName = profile.name,
+            weekdayLabels = weekdayLabels,
+            days = pdfDays,
+            legend = legend,
+            statsLine = statsLine,
+            appName = "SmenaDay"
+        )
+    }
+
+    private fun formatPdfMoney(value: Double, currency: String): String {
+        val rounded = kotlin.math.round(value).toLong()
+        val formatted = String.format(java.util.Locale.getDefault(), "%,d", rounded)
+            .replace(',', ' ')
+        return "$formatted $currency"
+    }
+
     // ---------- Mappers entity -> domain ----------
+
+    private fun ProfileSettingsEntity.toDomain() = ProfileSettings(
+        currencySymbol = currencySymbol,
+        taxPercent = taxPercent,
+        taxDisplayMode = taxDisplayMode,
+        hourPrecision = hourPrecision,
+        nightIntervalStart = nightIntervalStart,
+        nightIntervalEnd = nightIntervalEnd
+    )
 
     private fun ProfileEntity.toDomain() = Profile(
         id = id, externalId = externalId, name = name, isOwn = isOwn,

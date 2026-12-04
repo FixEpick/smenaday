@@ -2,15 +2,15 @@ package com.smenaday.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -49,27 +49,30 @@ import com.smenaday.app.ui.util.categoryLabel
  * Визуальный конструктор цикла: ряд дней, у каждого — категория.
  * Тап по дню — выбор категории, «+» — добавить день, «×» — удалить день.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CycleBuilder(
     days: List<ShiftCategory>,
     onDaysChange: (List<ShiftCategory>) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** false — чипы только для просмотра (шаблон), без редактирования. */
+    enabled: Boolean = true
 ) {
     var editingIndex by remember { mutableIntStateOf(-1) }
 
-    Row(
+    FlowRow(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         days.forEachIndexed { index, category ->
             CycleDayChip(
                 index = index,
                 category = category,
-                onClick = { editingIndex = index },
+                editable = enabled,
+                onClick = { if (enabled) editingIndex = index },
                 onRemove = {
                     if (days.size > 1) {
                         onDaysChange(days.toMutableList().also { it.removeAt(index) })
@@ -77,23 +80,25 @@ fun CycleBuilder(
                 }
             )
         }
-        // Кнопка добавления дня
-        Card(
-            onClick = { onDaysChange(days + ShiftCategory.OFF) },
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            ),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+        if (enabled) {
+            // Кнопка добавления дня
+            Card(
+                onClick = { onDaysChange(days + ShiftCategory.OFF) },
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                ),
+                shape = RoundedCornerShape(12.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_day))
-                Text(
-                    stringResource(R.string.add_day),
-                    style = MaterialTheme.typography.labelSmall
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_day))
+                    Text(
+                        stringResource(R.string.add_day),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
             }
         }
     }
@@ -114,12 +119,14 @@ fun CycleBuilder(
 private fun CycleDayChip(
     index: Int,
     category: ShiftCategory,
+    editable: Boolean,
     onClick: () -> Unit,
     onRemove: () -> Unit
 ) {
     val color = ShiftColors.forCategory(category)
     Card(
         onClick = onClick,
+        enabled = editable,
         colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.18f)),
         shape = RoundedCornerShape(12.dp)
     ) {
@@ -134,16 +141,18 @@ private fun CycleDayChip(
                         .clip(CircleShape)
                         .background(color)
                 )
-                IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier.size(20.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = stringResource(R.string.remove_day),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
-                    )
+                if (editable) {
+                    IconButton(
+                        onClick = onRemove,
+                        modifier = Modifier.size(20.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = stringResource(R.string.remove_day),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
             Text(

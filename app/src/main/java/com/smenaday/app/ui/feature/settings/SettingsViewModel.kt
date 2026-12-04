@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 data class SettingsUiState(
     val isLoading: Boolean = true,
@@ -48,7 +50,9 @@ data class SettingsUiState(
     val taxPercent: String = "13",
     val versionName: String = BuildConfig.VERSION_NAME,
     val shiftTypes: List<ShiftTypeEntity> = emptyList(),
-    val cycleDays: List<ShiftCategory> = emptyList()
+    val cycleDays: List<ShiftCategory> = emptyList(),
+    /** Индекс дня цикла, который является «сегодня» (0-based). */
+    val cycleStartIndex: Int = 0
 )
 
 /** Событие для UI после импорта профиля. */
@@ -91,7 +95,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             taxPercent = settings?.taxPercent?.toInt()?.toString() ?: "13",
             versionName = BuildConfig.VERSION_NAME,
             shiftTypes = types,
-            cycleDays = pattern?.let { ShiftCalculator.parseSequence(it.sequence) }.orEmpty()
+            cycleDays = pattern?.let { ShiftCalculator.parseSequence(it.sequence) }.orEmpty(),
+            cycleStartIndex = pattern?.let { p ->
+                val anchor = DateTimeConverters.utcMillisToLocalDate(p.anchorDateUtc)
+                val days = ChronoUnit.DAYS.between(anchor, LocalDate.now())
+                val len = p.cycleLength.coerceAtLeast(1)
+                ((days % len) + len) % len
+            }?.toInt() ?: 0
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
 
@@ -234,27 +244,29 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * Смена цикла графика: обновляем только ShiftPattern
-     * (sequence + cycleLength + anchorDateUtc = сегодня).
-     * DayOverride (больничные, отпуска, подмены) НЕ трогаем.
+     * (sequence + cycleLength + anchorDateUtc).
+     * anchorDateUtc = сегодня - startIndex, чтобы «сегодня» было
+     * выбранным днём цикла. DayOverride (больничные, отпуска, подмены) НЕ трогаем.
      */
-    fun updateCycle(cycle: List<ShiftCategory>) {
+    fun updateCycle(cycle: List<ShiftCategory>, startIndex: Int = 0) {
         viewModelScope.launch {
             val profile = profileFlow.first() ?: return@launch
             val existing = patternFlow.first()
-            val todayUtc = DateTimeConverters.localDateToUtcMillis(java.time.LocalDate.now())
+            val anchor = LocalDate.now().minusDays(startIndex.coerceAtLeast(0).toLong())
+            val anchorUtc = DateTimeConverters.localDateToUtcMillis(anchor)
             if (existing != null) {
                 db.shiftPatternDao().update(
                     existing.copy(
                         cycleLength = cycle.size,
                         sequence = cycle.joinToString(",") { it.name },
-                        anchorDateUtc = todayUtc
+                        anchorDateUtc = anchorUtc
                     )
                 )
             } else {
                 db.shiftPatternDao().insert(
                     ShiftPatternEntity(
                         profileId = profile.id,
-                        anchorDateUtc = todayUtc,
+                        anchorDateUtc = anchorUtc,
                         cycleLength = cycle.size,
                         sequence = cycle.joinToString(",") { it.name }
                     )

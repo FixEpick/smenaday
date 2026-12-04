@@ -37,6 +37,7 @@ data class OnboardingUiState(
     val profileName: String = "",
     val preset: SchedulePreset = SchedulePreset.TWO_ON_TWO_OFF,
     val customCycle: List<ShiftCategory> = listOf(ShiftCategory.DAY, ShiftCategory.OFF),
+    val cycleStartIndex: Int = 0,
     val isSaving: Boolean = false
 ) {
     val effectiveCycle: List<ShiftCategory>
@@ -68,12 +69,19 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.value = _uiState.value.copy(customCycle = cycle)
     }
 
+    /** Выбор дня цикла, который является «сегодня» (0-based). */
+    fun setCycleStartIndex(index: Int) {
+        _uiState.value = _uiState.value.copy(cycleStartIndex = index)
+    }
+
     fun finish() {
         val state = _uiState.value
         if (state.isSaving || state.effectiveCycle.isEmpty()) return
         viewModelScope.launch {
             _uiState.value = state.copy(isSaving = true)
-            seedRepository.seed(state.profileName, state.effectiveCycle)
+            val cycle = state.effectiveCycle
+            val index = state.cycleStartIndex.coerceIn(0, cycle.size - 1)
+            seedRepository.seed(state.profileName, cycle, index)
         }
     }
 }

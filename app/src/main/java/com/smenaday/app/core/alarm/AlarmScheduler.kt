@@ -113,6 +113,13 @@ object AlarmScheduler {
         minutesToShift: Int
     ) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+        if (!canScheduleExactAlarms(context)) {
+            android.util.Log.w(
+                "AlarmScheduler",
+                "SCHEDULE_EXACT_ALARM not granted — exact alarm skipped"
+            )
+            return
+        }
         val showIntent = PendingIntent.getActivity(
             context, 0,
             Intent(context, com.smenaday.app.MainActivity::class.java),

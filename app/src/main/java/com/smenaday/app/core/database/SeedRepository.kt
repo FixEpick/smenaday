@@ -22,8 +22,16 @@ class SeedRepository(private val db: AppDatabase) {
     suspend fun hasProfile(): Boolean =
         db.profileDao().getAll().first().isNotEmpty()
 
-    /** Сидирование (вызывается только при пустой БД — после онбординга). */
-    suspend fun seed(profileName: String, cycle: List<ShiftCategory>) {
+    /**
+     * Сидирование (вызывается только при пустой БД — после онбординга).
+     * @param cycleStartIndex индекс дня цикла, который является «сегодня» (0-based).
+     * Якорь сдвигается в прошлое: anchor = сегодня - cycleStartIndex.
+     */
+    suspend fun seed(
+        profileName: String,
+        cycle: List<ShiftCategory>,
+        cycleStartIndex: Int = 0
+    ) {
         val profileId = db.profileDao().insert(
             ProfileEntity(
                 externalId = "local-profile",
@@ -50,7 +58,9 @@ class SeedRepository(private val db: AppDatabase) {
         db.shiftPatternDao().insert(
             ShiftPatternEntity(
                 profileId = profileId,
-                anchorDateUtc = DateTimeConverters.localDateToUtcMillis(LocalDate.now()),
+                anchorDateUtc = DateTimeConverters.localDateToUtcMillis(
+                    LocalDate.now().minusDays(cycleStartIndex.coerceAtLeast(0).toLong())
+                ),
                 cycleLength = cycle.size,
                 sequence = cycle.joinToString(",") { it.name }
             )

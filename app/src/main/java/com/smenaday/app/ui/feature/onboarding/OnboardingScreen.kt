@@ -29,6 +29,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.smenaday.app.R
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.ui.components.CycleBuilder
+import com.smenaday.app.ui.components.CycleStartPicker
 import com.smenaday.app.ui.util.categoryLabel
 
 @Composable
@@ -84,6 +85,13 @@ fun OnboardingScreen(viewModel: OnboardingViewModel = viewModel()) {
                 onDaysChange = viewModel::setCustomCycle
             )
         }
+
+        // Выбор дня цикла, который является «сегодня»
+        CycleStartPicker(
+            cycle = state.effectiveCycle,
+            selectedIndex = state.cycleStartIndex,
+            onSelect = viewModel::setCycleStartIndex
+        )
 
         Button(
             onClick = viewModel::finish,

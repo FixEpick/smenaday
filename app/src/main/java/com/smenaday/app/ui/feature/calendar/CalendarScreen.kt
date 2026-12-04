@@ -1,5 +1,7 @@
 package com.smenaday.app.ui.feature.calendar
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,11 +19,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -76,7 +81,23 @@ fun CalendarScreen(viewModel: CalendarViewModel) {
     val baseMonth = remember { YearMonth.now() }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
     var initialScrollDone by remember { mutableStateOf(false) }
+
+    // Системный диалог сохранения PDF
+    val pdfLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val month = uiState.month ?: YearMonth.now()
+                val bytes = viewModel.exportMonthPdf(month)
+                if (bytes != null) {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                }
+            }
+        }
+    }
 
     // Первичный скролл: восстановить сохранённую позицию или текущий месяц
     LaunchedEffect(cache) {
@@ -127,6 +148,15 @@ fun CalendarScreen(viewModel: CalendarViewModel) {
                 coroutineScope.launch { listState.animateScrollToItem(CURRENT_HEADER_INDEX) }
             }) {
                 Text(stringResource(R.string.today))
+            }
+            IconButton(onClick = {
+                val month = uiState.month ?: YearMonth.now()
+                pdfLauncher.launch("smenaday-$month.pdf")
+            }) {
+                Icon(
+                    imageVector = Icons.Filled.DateRange,
+                    contentDescription = stringResource(R.string.export_pdf)
+                )
             }
         }
 

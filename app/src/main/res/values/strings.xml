@@ -65,6 +65,9 @@
     <string name="chart_mode_money">Деньги</string>
     <string name="shifts_short">см.</string>
     <string name="hours_short">ч.</string>
+    <string name="export_pdf">Сохранить в PDF</string>
+    <string name="pdf_stats_line">Часов: %1$s · На руки: %2$s</string>
+    <string name="cycle_start_label">С какого дня цикла начинается «сегодня»?</string>
 
     <!-- Calendar -->
     <string name="today">Сегодня</string>
@@ -131,6 +134,9 @@
     <string name="remove_day">Убрать день</string>
     <string name="day_n">День %1$d</string>
     <string name="current_cycle">Текущий цикл</string>
+    <string name="section_choose_template">Выберите шаблон</string>
+    <string name="section_cycle_setup">Настройка цикла</string>
+    <string name="section_today_day">Какой сегодня день?</string>
     <string name="overrides_kept_hint">Больничные, отпуска и подмены сохранятся — изменится только цикл.</string>
 
     <!-- Alarms & reminders (Phase F) -->

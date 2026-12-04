@@ -15,6 +15,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
@@ -71,6 +74,7 @@ import com.smenaday.app.core.alarm.NotificationHelper
 import com.smenaday.app.core.datastore.AppLanguage
 import com.smenaday.app.core.datastore.ThemeMode
 import com.smenaday.app.core.model.ShiftCategory
+import com.smenaday.app.ui.util.categoryLabel
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -80,6 +84,7 @@ import com.smenaday.app.core.export.ProfileTransfer
 import com.smenaday.app.core.export.QrCodeGenerator
 import com.smenaday.app.core.updater.UpdateInfo
 import com.smenaday.app.ui.components.CycleBuilder
+import com.smenaday.app.ui.components.CycleStartPicker
 import com.smenaday.app.ui.feature.onboarding.SchedulePreset
 
 private enum class SettingsPage { MAIN, SHIFT_TYPES, SCHEDULE }
@@ -244,8 +249,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 )
                 SettingsPage.SCHEDULE -> ScheduleContent(
                     cycleDays = state.cycleDays,
-                    onSave = {
-                        viewModel.updateCycle(it)
+                    startIndex = state.cycleStartIndex,
+                    onSave = { cycle, startIndex ->
+                        viewModel.updateCycle(cycle, startIndex)
                         page = SettingsPage.MAIN
                     }
                 )
@@ -766,49 +772,106 @@ private fun PermissionRow(title: String, granted: Boolean, onAllow: () -> Unit) 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScheduleContent(
     cycleDays: List<ShiftCategory>,
-    onSave: (List<ShiftCategory>) -> Unit
+    startIndex: Int,
+    onSave: (List<ShiftCategory>, Int) -> Unit
 ) {
     var days by remember(cycleDays) { mutableStateOf(cycleDays) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = stringResource(R.string.current_cycle),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary
+    // «Свой цикл» выбран, если текущий цикл не совпадает ни с одним шаблоном
+    var isCustom by remember(cycleDays) {
+        mutableStateOf(
+            cycleDays.isNotEmpty() && SchedulePreset.entries.none { preset ->
+                preset != SchedulePreset.CUSTOM && preset.cycle == cycleDays
+            }
         )
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                // Быстрые пресеты
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SchedulePreset.entries.filter { it != SchedulePreset.CUSTOM }.forEach { preset ->
-                        val selected = days == preset.cycle
-                        androidx.compose.material3.FilterChip(
-                            selected = selected,
-                            onClick = { days = preset.cycle },
-                            label = { Text(presetLabel(preset)) }
-                        )
-                    }
+    }
+    var startIdx by remember(startIndex, cycleDays) {
+        mutableStateOf(startIndex.coerceIn(0, cycleDays.size.coerceAtLeast(1) - 1))
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // --- Секция 1: шаблон ---
+        SectionHeader(stringResource(R.string.section_choose_template))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SchedulePreset.entries.forEach { preset ->
+                val selected = if (preset == SchedulePreset.CUSTOM) {
+                    isCustom
+                } else {
+                    !isCustom && days == preset.cycle
                 }
-                CycleBuilder(days = days, onDaysChange = { days = it })
-                Text(
-                    text = stringResource(R.string.overrides_kept_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
+                androidx.compose.material3.FilterChip(
+                    selected = selected,
+                    onClick = {
+                        if (preset == SchedulePreset.CUSTOM) {
+                            isCustom = true
+                        } else {
+                            days = preset.cycle
+                            isCustom = false
+                        }
+                    },
+                    label = { Text(presetLabel(preset)) }
                 )
             }
         }
+
+        // --- Секция 2: настройка цикла ---
+        SectionHeader(stringResource(R.string.section_cycle_setup))
+        CycleBuilder(
+            days = days,
+            onDaysChange = {
+                days = it
+                isCustom = true
+            },
+            enabled = isCustom
+        )
+        if (!isCustom) {
+            Text(
+                text = stringResource(R.string.custom_cycle_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // --- Секция 3: какой сегодня день ---
+        SectionHeader(stringResource(R.string.section_today_day))
+        CycleStartPicker(
+            cycle = days,
+            selectedIndex = startIdx,
+            onSelect = { startIdx = it },
+            showLabel = false
+        )
+
+        Text(
+            text = stringResource(R.string.overrides_kept_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        // --- Секция 4: сохранение ---
         Button(
-            onClick = { onSave(days) },
+            onClick = { onSave(days, startIdx.coerceIn(0, days.size - 1)) },
             enabled = days.isNotEmpty(),
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(stringResource(R.string.save))
         }
     }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary
+    )
 }
 
 @Composable

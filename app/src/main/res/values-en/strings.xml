@@ -66,6 +66,9 @@
     <string name="chart_mode_money">Money</string>
     <string name="shifts_short">sh.</string>
     <string name="hours_short">h</string>
+    <string name="export_pdf">Save as PDF</string>
+    <string name="pdf_stats_line">Hours: %1$s · Take-home: %2$s</string>
+    <string name="cycle_start_label">Which cycle day is today?</string>
 
     <!-- Calendar -->
     <string name="today">Today</string>
@@ -132,6 +135,9 @@
     <string name="remove_day">Remove day</string>
     <string name="day_n">Day %1$d</string>
     <string name="current_cycle">Current cycle</string>
+    <string name="section_choose_template">Choose a template</string>
+    <string name="section_cycle_setup">Cycle setup</string>
+    <string name="section_today_day">Which day is today?</string>
     <string name="overrides_kept_hint">Sick leaves, vacations and swaps are kept — only the cycle changes.</string>
 
     <!-- Alarms & reminders (Phase F) -->
