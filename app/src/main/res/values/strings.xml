@@ -197,6 +197,7 @@
     <string name="sync_sent">Профиль отправлен!</string>
     <string name="sync_no_wifi">Не удалось запустить сервер — проверьте Wi-Fi</string>
     <string name="sync_fetch_failed">Не удалось получить профиль по этой ссылке</string>
+    <string name="export_ics">Экспорт в календарь (.ics)</string>
     <string name="export_profile">Экспортировать профиль</string>
     <string name="import_profile">Импортировать профиль</string>
     <string name="share_qr">Поделиться QR-кодом</string>

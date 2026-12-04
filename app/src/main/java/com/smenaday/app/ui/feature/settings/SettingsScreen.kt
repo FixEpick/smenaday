@@ -235,6 +235,29 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
     }
 
+    // Экспорт в календарь (.ics): выбор файла -> пишем ICS текущего месяца
+    val icsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/calendar")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ics = viewModel.exportIcs(java.time.YearMonth.now())
+                val ok = ics != null && runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use {
+                        it.write(ics.toByteArray(Charsets.UTF_8))
+                    } != null
+                }.getOrDefault(false)
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(
+                        if (ok) R.string.export_success else R.string.export_failed
+                    ),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
     // Восстановление из полного бэкапа: выбор файла -> диалог подтверждения
     val restoreLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -339,7 +362,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                         restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
                     onSyncSendClick = { showSyncSendDialog = true },
-                    onSyncScanClick = syncScanLauncher
+                    onSyncScanClick = syncScanLauncher,
+                    onIcsExportClick = {
+                        val ym = java.time.YearMonth.now()
+                        icsLauncher.launch("smenaday_${ym.year}_${ym.monthValue.toString().padStart(2, '0')}.ics")
+                    }
                 )
                 SettingsPage.SHIFT_TYPES -> ShiftTypesContent(
                     shiftTypes = state.shiftTypes,
@@ -449,7 +476,8 @@ private fun MainSettingsContent(
     onShareQrClick: () -> Unit,
     onRestoreClick: () -> Unit,
     onSyncSendClick: () -> Unit,
-    onSyncScanClick: () -> Unit
+    onSyncScanClick: () -> Unit,
+    onIcsExportClick: () -> Unit
 ) {
     // Внешний вид
     SettingsSection(stringResource(R.string.section_appearance)) {
@@ -555,6 +583,11 @@ private fun MainSettingsContent(
             title = stringResource(R.string.sync_scan),
             value = "",
             onClick = onSyncScanClick
+        )
+        SettingClickableRow(
+            title = stringResource(R.string.export_ics),
+            value = "",
+            onClick = onIcsExportClick
         )
     }
 

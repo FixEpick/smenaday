@@ -198,6 +198,7 @@
     <string name="sync_sent">Profile sent!</string>
     <string name="sync_no_wifi">Could not start server — check Wi-Fi</string>
     <string name="sync_fetch_failed">Could not fetch profile from this link</string>
+    <string name="export_ics">Export to calendar (.ics)</string>
     <string name="export_profile">Export profile</string>
     <string name="import_profile">Import profile</string>
     <string name="share_qr">Share QR code</string>

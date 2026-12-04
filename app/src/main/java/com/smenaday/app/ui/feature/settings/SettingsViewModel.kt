@@ -15,14 +15,20 @@ import com.smenaday.app.core.backup.BackupManager
 import com.smenaday.app.core.backup.BackupSettings
 import com.smenaday.app.core.alarm.AlarmScheduler
 import com.smenaday.app.core.database.AppDatabase
+import com.smenaday.app.core.database.entity.DayOverrideEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.domain.DateTimeConverters
+import com.smenaday.app.core.export.IcsExporter
 import com.smenaday.app.core.export.ImportMode
 import com.smenaday.app.core.export.ImportResult
 import com.smenaday.app.core.export.ProfileTransfer
+import com.smenaday.app.core.model.domain.DayOverride
+import com.smenaday.app.core.model.domain.Profile
+import com.smenaday.app.core.model.domain.ShiftPattern
+import com.smenaday.app.core.model.domain.ShiftType
 import com.smenaday.app.core.updater.UpdateChecker
 import com.smenaday.app.core.updater.UpdateInfo
 import com.smenaday.app.core.domain.ShiftCalculator
@@ -40,6 +46,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 data class SettingsUiState(
@@ -134,6 +141,26 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     /** Сжатый Base64-payload для QR; null — профиль слишком большой для QR. */
     suspend fun qrPayload(): String? = ProfileTransfer.exportQrPayload(getApplication())
 
+    /**
+     * ICS-экспорт смен указанного месяца.
+     * null — нет профиля/паттерна в БД.
+     */
+    suspend fun exportIcs(yearMonth: YearMonth): String? {
+        val profileEntity = profileFlow.first() ?: return null
+        val patternEntity = patternFlow.first() ?: return null
+        val types = shiftTypesFlow.first().map { it.toDomain() }
+        val overrides = db.dayOverrideDao()
+            .getOverridesForMonth(profileEntity.id, 0L, Long.MAX_VALUE).first()
+            .map { it.toDomain() }
+        return IcsExporter.exportMonthToIcs(
+            profile = profileEntity.toDomain(),
+            shiftTypes = types,
+            pattern = patternEntity.toDomain(),
+            overrides = overrides,
+            yearMonth = yearMonth
+        )
+    }
+
     private var pendingImport: Pair<String, String>? = null // json to conflictName
 
     /** Имя существующего профиля при конфликте, иначе null. */
@@ -202,6 +229,35 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             _importEvent.value = ImportEvent(result)
         }
     }
+
+    // ---------- Mappers entity -> domain ----------
+
+    private fun ProfileEntity.toDomain() = Profile(
+        id = id, externalId = externalId, name = name, isOwn = isOwn,
+        color = color, createdAt = createdAt, updatedAt = updatedAt, deviceId = deviceId
+    )
+
+    private fun ShiftPatternEntity.toDomain() = ShiftPattern(
+        id = id, profileId = profileId, anchorDateUtc = anchorDateUtc,
+        cycleLength = cycleLength, sequence = sequence
+    )
+
+    private fun ShiftTypeEntity.toDomain() = ShiftType(
+        id = id, profileId = profileId, category = category,
+        displayName = displayName, color = color,
+        defaultStartTime = defaultStartTime, defaultEndTime = defaultEndTime,
+        payMethod = payMethod, payAmount = payAmount,
+        salaryNormHoursMonth = salaryNormHoursMonth,
+        nightBonusType = nightBonusType, nightBonusValue = nightBonusValue,
+        alarmMinutesBefore = alarmMinutesBefore, isPaid = isPaid,
+        paidFixedPerDay = paidFixedPerDay
+    )
+
+    private fun DayOverrideEntity.toDomain() = DayOverride(
+        id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
+        customStartTime = customStartTime, customEndTime = customEndTime,
+        manualAlarmTime = manualAlarmTime
+    )
 
     // ---------- Updates ----------
 
