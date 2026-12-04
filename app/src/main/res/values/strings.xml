@@ -146,6 +146,9 @@
     <string name="perm_granted">Разрешено</string>
     <string name="perm_not_granted">Не разрешено</string>
     <string name="perm_allow">Разрешить</string>
+    <string name="perm_battery_optimization">Оптимизация батареи</string>
+    <string name="perm_battery_disabled">Оптимизация батареи отключена</string>
+    <string name="perm_battery_disable">Отключить оптимизацию</string>
     <string name="notif_channel_alarms">Будильники смен</string>
     <string name="notif_channel_alarms_desc">Уведомления о приближении смены</string>
     <string name="notif_channel_reminders">Напоминания</string>
@@ -176,6 +179,16 @@
 
     <!-- Data: export / import / QR -->
     <string name="section_data">Данные</string>
+    <string name="auto_backup_weekly">Автоматический бэкап (раз в неделю)</string>
+    <string name="last_backup">Последний бэкап</string>
+    <string name="backup_now">Сделать бэкап сейчас</string>
+    <string name="backup_never">ещё не выполнялся</string>
+    <string name="restore_backup">Восстановить из бэкапа</string>
+    <string name="restore_confirm_title">Восстановление бэкапа</string>
+    <string name="restore_confirm_message">Восстановление перезапишет текущие данные. Вы уверены?</string>
+    <string name="restore_confirm_yes">Да</string>
+    <string name="restore_success">Данные успешно восстановлены</string>
+    <string name="restore_failed">Не удалось восстановить: %1$s</string>
     <string name="export_profile">Экспортировать профиль</string>
     <string name="import_profile">Импортировать профиль</string>
     <string name="share_qr">Поделиться QR-кодом</string>

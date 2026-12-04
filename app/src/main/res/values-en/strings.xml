@@ -147,6 +147,9 @@
     <string name="perm_granted">Granted</string>
     <string name="perm_not_granted">Not granted</string>
     <string name="perm_allow">Allow</string>
+    <string name="perm_battery_optimization">Battery optimization</string>
+    <string name="perm_battery_disabled">Battery optimization is off</string>
+    <string name="perm_battery_disable">Disable optimization</string>
     <string name="notif_channel_alarms">Shift alarms</string>
     <string name="notif_channel_alarms_desc">Notifications before your shift starts</string>
     <string name="notif_channel_reminders">Reminders</string>
@@ -177,6 +180,16 @@
 
     <!-- Data: export / import / QR -->
     <string name="section_data">Data</string>
+    <string name="auto_backup_weekly">Automatic backup (weekly)</string>
+    <string name="last_backup">Last backup</string>
+    <string name="backup_now">Back up now</string>
+    <string name="backup_never">never run</string>
+    <string name="restore_backup">Restore from backup</string>
+    <string name="restore_confirm_title">Restore backup</string>
+    <string name="restore_confirm_message">Restoring will overwrite current data. Are you sure?</string>
+    <string name="restore_confirm_yes">Yes</string>
+    <string name="restore_success">Data restored successfully</string>
+    <string name="restore_failed">Restore failed: %1$s</string>
     <string name="export_profile">Export profile</string>
     <string name="import_profile">Import profile</string>
     <string name="share_qr">Share QR code</string>

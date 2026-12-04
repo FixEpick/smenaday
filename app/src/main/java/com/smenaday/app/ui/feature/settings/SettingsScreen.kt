@@ -2,9 +2,11 @@ package com.smenaday.app.ui.feature.settings
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,6 +67,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -78,6 +83,7 @@ import com.smenaday.app.ui.util.categoryLabel
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.smenaday.app.core.backup.BackupSettings
 import com.smenaday.app.core.export.ImportMode
 import com.smenaday.app.core.export.ImportResult
 import com.smenaday.app.core.export.ProfileTransfer
@@ -93,12 +99,16 @@ private enum class SettingsPage { MAIN, SHIFT_TYPES, SCHEDULE }
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
+    val backupSettings by viewModel.backupSettings.collectAsState()
     val importConflict by viewModel.importConflict.collectAsState()
     val importEvent by viewModel.importEvent.collectAsState()
+    val restoreEvent by viewModel.restoreEvent.collectAsState()
     val updateInfo by viewModel.updateInfo.collectAsState()
     var page by remember { mutableStateOf(SettingsPage.MAIN) }
     var showProfileDialog by remember { mutableStateOf(false) }
     var showQrDialog by remember { mutableStateOf(false) }
+    /** JSON полного бэкапа, ожидающий подтверждения восстановления. */
+    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -176,6 +186,22 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
     }
 
+    // Восстановление из полного бэкапа: выбор файла -> диалог подтверждения
+    val restoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use {
+                        it.readBytes().toString(Charsets.UTF_8)
+                    }
+                }.getOrNull()
+                if (text != null) pendingRestoreJson = text
+            }
+        }
+    }
+
     // Результат импорта -> toast
     LaunchedEffect(importEvent) {
         importEvent?.let { event ->
@@ -194,6 +220,23 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
             }
             viewModel.consumeImportEvent()
+        }
+    }
+
+    // Результат восстановления -> toast
+    LaunchedEffect(restoreEvent) {
+        restoreEvent?.let { res ->
+            val msg = when (res) {
+                is ImportResult.Success -> context.getString(R.string.restore_success)
+                is ImportResult.Failure -> context.getString(
+                    R.string.restore_failed, res.message
+                )
+                is ImportResult.Conflict -> null
+            }
+            if (msg != null) {
+                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+            }
+            viewModel.consumeRestoreEvent()
         }
     }
 
@@ -231,6 +274,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             when (page) {
                 SettingsPage.MAIN -> MainSettingsContent(
                     state = state,
+                    backupSettings = backupSettings,
                     viewModel = viewModel,
                     updateInfo = updateInfo,
                     onShiftTypesClick = { page = SettingsPage.SHIFT_TYPES },
@@ -241,7 +285,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                         importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
                     onScanQrClick = scanQrLauncher,
-                    onShareQrClick = { showQrDialog = true }
+                    onShareQrClick = { showQrDialog = true },
+                    onRestoreClick = {
+                        restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
                 )
                 SettingsPage.SHIFT_TYPES -> ShiftTypesContent(
                     shiftTypes = state.shiftTypes,
@@ -300,6 +347,28 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         )
     }
 
+    // Диалог подтверждения восстановления полного бэкапа
+    pendingRestoreJson?.let { json ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreJson = null },
+            title = { Text(stringResource(R.string.restore_confirm_title)) },
+            text = { Text(stringResource(R.string.restore_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestoreJson = null
+                    viewModel.onRestoreText(json)
+                }) {
+                    Text(stringResource(R.string.restore_confirm_yes))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreJson = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
     // QR-диалог
     if (showQrDialog) {
         QrShareDialog(
@@ -312,6 +381,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
 @Composable
 private fun MainSettingsContent(
     state: SettingsUiState,
+    backupSettings: BackupSettings,
     viewModel: SettingsViewModel,
     updateInfo: UpdateInfo?,
     onShiftTypesClick: () -> Unit,
@@ -320,7 +390,8 @@ private fun MainSettingsContent(
     onExportClick: () -> Unit,
     onImportClick: () -> Unit,
     onScanQrClick: () -> Unit,
-    onShareQrClick: () -> Unit
+    onShareQrClick: () -> Unit,
+    onRestoreClick: () -> Unit
 ) {
     // Внешний вид
     SettingsSection(stringResource(R.string.section_appearance)) {
@@ -393,6 +464,29 @@ private fun MainSettingsContent(
             title = stringResource(R.string.share_qr),
             value = "",
             onClick = onShareQrClick
+        )
+
+        // Резервное копирование
+        SettingSwitchRow(
+            title = stringResource(R.string.auto_backup_weekly),
+            checked = backupSettings.autoEnabled,
+            onCheckedChange = viewModel::setAutoBackup
+        )
+        SettingInfoRow(
+            title = stringResource(R.string.last_backup),
+            value = backupSettings.lastBackupAt?.let {
+                SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(it))
+            } ?: stringResource(R.string.backup_never)
+        )
+        SettingClickableRow(
+            title = stringResource(R.string.backup_now),
+            value = "",
+            onClick = viewModel::backupNow
+        )
+        SettingClickableRow(
+            title = stringResource(R.string.restore_backup),
+            value = "",
+            onClick = onRestoreClick
         )
     }
 
@@ -694,12 +788,16 @@ private fun PermissionsCard() {
     var notifGranted by remember {
         mutableStateOf(NotificationHelper.notificationsGranted(context))
     }
+    var batteryOptimized by remember {
+        mutableStateOf(isBatteryOptimized(context))
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 exactGranted = AlarmScheduler.canScheduleExactAlarms(context)
                 notifGranted = NotificationHelper.notificationsGranted(context)
+                batteryOptimized = isBatteryOptimized(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -727,6 +825,20 @@ private fun PermissionsCard() {
                 }
             )
             PermissionRow(
+                title = stringResource(R.string.perm_battery_optimization),
+                granted = !batteryOptimized,
+                grantedLabel = stringResource(R.string.perm_battery_disabled),
+                allowLabel = stringResource(R.string.perm_battery_disable),
+                onAllow = {
+                    context.startActivity(
+                        Intent(
+                            "android.intent.action.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    )
+                }
+            )
+            PermissionRow(
                 title = stringResource(R.string.perm_notifications),
                 granted = notifGranted,
                 onAllow = {
@@ -747,7 +859,13 @@ private fun PermissionsCard() {
 }
 
 @Composable
-private fun PermissionRow(title: String, granted: Boolean, onAllow: () -> Unit) {
+private fun PermissionRow(
+    title: String,
+    granted: Boolean,
+    onAllow: () -> Unit,
+    grantedLabel: String? = null,
+    allowLabel: String? = null
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -757,7 +875,7 @@ private fun PermissionRow(title: String, granted: Boolean, onAllow: () -> Unit) 
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
-                text = if (granted) stringResource(R.string.perm_granted)
+                text = if (granted) grantedLabel ?: stringResource(R.string.perm_granted)
                 else stringResource(R.string.perm_not_granted),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (granted) MaterialTheme.colorScheme.primary
@@ -766,10 +884,16 @@ private fun PermissionRow(title: String, granted: Boolean, onAllow: () -> Unit) 
         }
         if (!granted) {
             TextButton(onClick = onAllow) {
-                Text(stringResource(R.string.perm_allow))
+                Text(allowLabel ?: stringResource(R.string.perm_allow))
             }
         }
     }
+}
+
+/** true — система может убивать приложение (оптимизация батареи ВКЛЮЧЕНА). */
+private fun isBatteryOptimized(context: Context): Boolean {
+    val pm = context.getSystemService(PowerManager::class.java) ?: return false
+    return !pm.isIgnoringBatteryOptimizations(context.packageName)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

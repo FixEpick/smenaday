@@ -113,7 +113,9 @@ class ShiftWidget : GlanceAppWidget() {
     @Composable
     private fun SmallLayout(context: Context, data: WidgetData) {
         Row(
-            GlanceModifier.fillMaxSize(),
+            GlanceModifier
+                .fillMaxSize()
+                .clickable(actionStartActivity(openDayIntent(context, data.todayDate))),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -381,7 +383,9 @@ class ShiftWidget : GlanceAppWidget() {
         now: LocalDateTime
     ) {
         Row(
-            GlanceModifier.fillMaxWidth(),
+            GlanceModifier
+                .fillMaxWidth()
+                .clickable(actionStartActivity(openDayIntent(context, date))),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -491,6 +495,11 @@ class ShiftWidget : GlanceAppWidget() {
     }
 
     // ---------- helpers ----------
+
+    /** Intent открытия приложения на конкретном дне (deep link в календарь). */
+    private fun openDayIntent(context: Context, date: LocalDate): Intent =
+        Intent(context, MainActivity::class.java)
+            .putExtra("OPEN_DATE", date.toString())
 
     private fun dateShort(date: LocalDate): String =
         date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))

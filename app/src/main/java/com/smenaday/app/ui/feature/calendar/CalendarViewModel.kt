@@ -226,6 +226,20 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         selectedDay.value = null
     }
 
+    // ---------- Deep link из виджета ----------
+
+    /** Запрос на открытие BottomSheet для конкретной даты (из виджета). */
+    private val _openDateRequest = MutableStateFlow<LocalDate?>(null)
+    val openDateRequest: StateFlow<LocalDate?> = _openDateRequest
+
+    fun requestOpenDate(date: LocalDate) {
+        _openDateRequest.value = date
+    }
+
+    fun consumeOpenDateRequest() {
+        _openDateRequest.value = null
+    }
+
     private suspend fun upsertOverride(
         date: LocalDate,
         shiftTypeId: Long,

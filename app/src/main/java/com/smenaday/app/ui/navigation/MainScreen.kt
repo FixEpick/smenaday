@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import java.time.LocalDate
 import com.smenaday.app.R
 import com.smenaday.app.ui.feature.calendar.CalendarScreen
 import com.smenaday.app.ui.feature.calendar.CalendarViewModel
@@ -38,7 +39,8 @@ private const val TAB_SETTINGS = 2
 @Composable
 fun MainScreen(
     viewModel: CalendarViewModel = viewModel(),
-    onboardingViewModel: OnboardingViewModel = viewModel()
+    onboardingViewModel: OnboardingViewModel = viewModel(),
+    openDate: LocalDate? = null
 ) {
     val hasProfile by onboardingViewModel.hasProfile.collectAsState()
 
@@ -81,7 +83,7 @@ fun MainScreen(
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             when (selectedTab) {
-                TAB_CALENDAR -> CalendarScreen(viewModel)
+                TAB_CALENDAR -> CalendarScreen(viewModel, openDate = openDate)
                 TAB_STATS -> StatsScreen()
                 TAB_SETTINGS -> SettingsScreen()
             }

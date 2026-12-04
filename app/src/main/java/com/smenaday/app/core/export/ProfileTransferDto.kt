@@ -78,3 +78,92 @@ data class OverrideDto(
     val customEndTime: String?,
     val manualAlarmTime: String?
 )
+
+// ---------- Полный бэкап БД (все таблицы, все профили) ----------
+
+@Serializable
+data class FullBackupDto(
+    val version: Int = 1,
+    val exportedAt: Long,
+    val profiles: List<BackupProfileDto> = emptyList()
+)
+
+@Serializable
+data class BackupProfileDto(
+    val id: Long,
+    val externalId: String,
+    val name: String,
+    val isOwn: Boolean,
+    val color: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val deviceId: String,
+    val settings: BackupSettingsDto? = null,
+    val pattern: BackupPatternDto? = null,
+    val shiftTypes: List<BackupShiftTypeDto> = emptyList(),
+    val overrides: List<BackupOverrideDto> = emptyList(),
+    val notes: List<BackupNoteDto> = emptyList(),
+    val reminders: List<BackupReminderDto> = emptyList()
+)
+
+@Serializable
+data class BackupSettingsDto(
+    val currencySymbol: String,
+    val taxPercent: Double,
+    val taxDisplayMode: TaxDisplayMode,
+    val hourPrecision: HourPrecision,
+    val nightIntervalStart: String,
+    val nightIntervalEnd: String
+)
+
+@Serializable
+data class BackupPatternDto(
+    val anchorDateUtc: Long,
+    val cycleLength: Int,
+    val sequence: String
+)
+
+@Serializable
+data class BackupShiftTypeDto(
+    val id: Long,
+    val category: ShiftCategory,
+    val displayName: String,
+    val color: String,
+    val defaultStartTime: String?,
+    val defaultEndTime: String?,
+    val payMethod: PayMethod,
+    val payAmount: Double?,
+    val salaryNormHoursMonth: Int?,
+    val nightBonusType: NightBonusType,
+    val nightBonusValue: Double?,
+    val alarmMinutesBefore: Int,
+    val isPaid: Boolean,
+    val paidFixedPerDay: Boolean
+)
+
+@Serializable
+data class BackupOverrideDto(
+    val id: Long,
+    val dateUtc: Long,
+    val shiftTypeId: Long,
+    val customStartTime: String?,
+    val customEndTime: String?,
+    val manualAlarmTime: String?
+)
+
+@Serializable
+data class BackupNoteDto(
+    val id: Long,
+    val dateUtc: Long,
+    val position: Int,
+    val text: String
+)
+
+@Serializable
+data class BackupReminderDto(
+    val id: Long,
+    val dateUtc: Long,
+    val timeOfDay: String,
+    val message: String,
+    val isEnabled: Boolean
+)

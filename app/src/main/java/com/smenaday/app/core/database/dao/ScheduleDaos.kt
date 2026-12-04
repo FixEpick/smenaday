@@ -34,6 +34,9 @@ interface DayOverrideDao {
 
     @Query("SELECT * FROM day_overrides WHERE profileId = :profileId")
     suspend fun getAllByProfile(profileId: Long): List<DayOverrideEntity>
+
+    @Query("DELETE FROM day_overrides")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -55,6 +58,9 @@ interface NoteDao {
             "AND dateUtc BETWEEN :startUtc AND :endUtc ORDER BY dateUtc, position"
     )
     fun getNotesInRange(profileId: Long, startUtc: Long, endUtc: Long): Flow<List<NoteEntity>>
+
+    @Query("DELETE FROM notes")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -70,4 +76,7 @@ interface ReminderDao {
 
     @Query("SELECT * FROM reminders WHERE profileId = :profileId")
     fun getByProfileId(profileId: Long): Flow<List<ReminderEntity>>
+
+    @Query("DELETE FROM reminders")
+    suspend fun deleteAll()
 }

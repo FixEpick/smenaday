@@ -73,10 +73,11 @@ private const val CURRENT_HEADER_INDEX = CURRENT_INDEX * 2
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CalendarScreen(viewModel: CalendarViewModel) {
+fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
     val uiState by viewModel.uiState.collectAsState()
     val cache by viewModel.cache.collectAsState()
     val sheetState by viewModel.daySheetState.collectAsState()
+    val openDateRequest by viewModel.openDateRequest.collectAsState()
 
     val baseMonth = remember { YearMonth.now() }
     val listState = rememberLazyListState()
@@ -109,6 +110,27 @@ fun CalendarScreen(viewModel: CalendarViewModel) {
             } else {
                 listState.scrollToItem(CURRENT_HEADER_INDEX)
             }
+        }
+    }
+
+    // Deep link из виджета: передаём дату во ViewModel (один раз на композицию)
+    LaunchedEffect(openDate) {
+        openDate?.let { viewModel.requestOpenDate(it) }
+    }
+
+    // Обработка запроса: скролл к месяцу + открытие BottomSheet
+    LaunchedEffect(openDateRequest, cache) {
+        val date = openDateRequest
+        if (date != null && cache != null) {
+            val targetMonth = YearMonth.from(date)
+            val monthIndex = MONTHS_PAST +
+                (targetMonth.year - baseMonth.year) * 12 +
+                (targetMonth.monthValue - baseMonth.monthValue)
+            val clamped = monthIndex.coerceIn(0, MONTH_COUNT - 1)
+            listState.scrollToItem(clamped * 2)
+            viewModel.setCurrentMonth(targetMonth)
+            viewModel.onDayClick(date)
+            viewModel.consumeOpenDateRequest()
         }
     }
 

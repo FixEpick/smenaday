@@ -26,6 +26,9 @@ interface ShiftTypeDao {
 
     @Query("SELECT * FROM shift_types WHERE id = :id")
     fun getById(id: Long): Flow<ShiftTypeEntity?>
+
+    @Query("DELETE FROM shift_types")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -41,4 +44,7 @@ interface ShiftPatternDao {
 
     @Query("SELECT * FROM shift_patterns WHERE profileId = :profileId")
     fun getByProfileId(profileId: Long): Flow<ShiftPatternEntity?>
+
+    @Query("DELETE FROM shift_patterns")
+    suspend fun deleteAll()
 }

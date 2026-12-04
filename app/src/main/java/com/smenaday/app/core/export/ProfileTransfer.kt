@@ -4,10 +4,13 @@ import android.content.Context
 import android.util.Base64
 import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.NoteEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
+import com.smenaday.app.core.database.entity.ReminderEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayInputStream
@@ -76,6 +79,231 @@ object ProfileTransfer {
             String(raw, Charsets.UTF_8)
         } catch (t: Throwable) {
             null
+        }
+    }
+
+    /**
+     * Полный бэкап ВСЕЙ базы данных (все профили + все таблицы:
+     * settings, patterns, shift_types, overrides, notes, reminders).
+     * Возвращает JSON в байтах — для файла бэкапа.
+     */
+    suspend fun exportFullDatabaseBackup(context: Context): ByteArray {
+        val db = AppDatabase.getInstance(context)
+        val profiles = db.profileDao().getAll().first()
+        val backup = FullBackupDto(
+            exportedAt = System.currentTimeMillis(),
+            profiles = profiles.map { p ->
+                val pid = p.id
+                BackupProfileDto(
+                    id = pid,
+                    externalId = p.externalId,
+                    name = p.name,
+                    isOwn = p.isOwn,
+                    color = p.color,
+                    createdAt = p.createdAt,
+                    updatedAt = p.updatedAt,
+                    deviceId = p.deviceId,
+                    settings = db.profileSettingsDao().getByProfileId(pid).first()?.let {
+                        BackupSettingsDto(
+                            currencySymbol = it.currencySymbol,
+                            taxPercent = it.taxPercent,
+                            taxDisplayMode = it.taxDisplayMode,
+                            hourPrecision = it.hourPrecision,
+                            nightIntervalStart = it.nightIntervalStart,
+                            nightIntervalEnd = it.nightIntervalEnd
+                        )
+                    },
+                    pattern = db.shiftPatternDao().getByProfileId(pid).first()?.let {
+                        BackupPatternDto(
+                            anchorDateUtc = it.anchorDateUtc,
+                            cycleLength = it.cycleLength,
+                            sequence = it.sequence
+                        )
+                    },
+                    shiftTypes = db.shiftTypeDao().getShiftTypes(pid).first().map {
+                        BackupShiftTypeDto(
+                            id = it.id,
+                            category = it.category,
+                            displayName = it.displayName,
+                            color = it.color,
+                            defaultStartTime = it.defaultStartTime,
+                            defaultEndTime = it.defaultEndTime,
+                            payMethod = it.payMethod,
+                            payAmount = it.payAmount,
+                            salaryNormHoursMonth = it.salaryNormHoursMonth,
+                            nightBonusType = it.nightBonusType,
+                            nightBonusValue = it.nightBonusValue,
+                            alarmMinutesBefore = it.alarmMinutesBefore,
+                            isPaid = it.isPaid,
+                            paidFixedPerDay = it.paidFixedPerDay
+                        )
+                    },
+                    overrides = db.dayOverrideDao().getAllByProfile(pid).map {
+                        BackupOverrideDto(
+                            id = it.id,
+                            dateUtc = it.dateUtc,
+                            shiftTypeId = it.shiftTypeId,
+                            customStartTime = it.customStartTime,
+                            customEndTime = it.customEndTime,
+                            manualAlarmTime = it.manualAlarmTime
+                        )
+                    },
+                    notes = db.noteDao()
+                        .getNotesInRange(pid, 0L, Long.MAX_VALUE).first().map {
+                            BackupNoteDto(
+                                id = it.id,
+                                dateUtc = it.dateUtc,
+                                position = it.position,
+                                text = it.text
+                            )
+                        },
+                    reminders = db.reminderDao().getByProfileId(pid).first().map {
+                        BackupReminderDto(
+                            id = it.id,
+                            dateUtc = it.dateUtc,
+                            timeOfDay = it.timeOfDay,
+                            message = it.message,
+                            isEnabled = it.isEnabled
+                        )
+                    }
+                )
+            }
+        )
+        return json.encodeToString(FullBackupDto.serializer(), backup)
+            .toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * Восстановление полного бэкапа: парсит [FullBackupDto] и атомарно
+     * заменяет ВСЮ базу (delete + insert с теми же ID) в одной транзакции.
+     * При ошибке транзакция откатывается — старая БД не пострадает.
+     */
+    suspend fun importFullDatabaseBackup(
+        context: Context,
+        jsonText: String
+    ): ImportResult {
+        val backup = try {
+            json.decodeFromString(FullBackupDto.serializer(), jsonText)
+        } catch (t: Throwable) {
+            return ImportResult.Failure("Invalid backup file: ${t.message}")
+        }
+        if (backup.version > 1) {
+            return ImportResult.Failure("Unsupported backup version: ${backup.version}")
+        }
+        val db = AppDatabase.getInstance(context)
+        return try {
+            db.withTransaction {
+                // Чистим все таблицы (порядок не важен — FK CASCADE)
+                db.dayOverrideDao().deleteAll()
+                db.noteDao().deleteAll()
+                db.reminderDao().deleteAll()
+                db.shiftTypeDao().deleteAll()
+                db.shiftPatternDao().deleteAll()
+                db.profileSettingsDao().deleteAll()
+                db.profileDao().deleteAll()
+
+                backup.profiles.forEach { bp ->
+                    db.profileDao().insert(
+                        ProfileEntity(
+                            id = bp.id,
+                            externalId = bp.externalId,
+                            name = bp.name,
+                            isOwn = bp.isOwn,
+                            color = bp.color,
+                            createdAt = bp.createdAt,
+                            updatedAt = bp.updatedAt,
+                            deviceId = bp.deviceId
+                        )
+                    )
+                    bp.settings?.let { s ->
+                        db.profileSettingsDao().insert(
+                            ProfileSettingsEntity(
+                                profileId = bp.id,
+                                currencySymbol = s.currencySymbol,
+                                taxPercent = s.taxPercent,
+                                taxDisplayMode = s.taxDisplayMode,
+                                hourPrecision = s.hourPrecision,
+                                nightIntervalStart = s.nightIntervalStart,
+                                nightIntervalEnd = s.nightIntervalEnd
+                            )
+                        )
+                    }
+                    bp.pattern?.let { p ->
+                        db.shiftPatternDao().insert(
+                            ShiftPatternEntity(
+                                id = 0,
+                                profileId = bp.id,
+                                anchorDateUtc = p.anchorDateUtc,
+                                cycleLength = p.cycleLength,
+                                sequence = p.sequence
+                            )
+                        )
+                    }
+                    bp.shiftTypes.forEach { t ->
+                        db.shiftTypeDao().insert(
+                            ShiftTypeEntity(
+                                id = t.id,
+                                profileId = bp.id,
+                                category = t.category,
+                                displayName = t.displayName,
+                                color = t.color,
+                                defaultStartTime = t.defaultStartTime,
+                                defaultEndTime = t.defaultEndTime,
+                                payMethod = t.payMethod,
+                                payAmount = t.payAmount,
+                                salaryNormHoursMonth = t.salaryNormHoursMonth,
+                                nightBonusType = t.nightBonusType,
+                                nightBonusValue = t.nightBonusValue,
+                                alarmMinutesBefore = t.alarmMinutesBefore,
+                                isPaid = t.isPaid,
+                                paidFixedPerDay = t.paidFixedPerDay
+                            )
+                        )
+                    }
+                    bp.overrides.forEach { o ->
+                        db.dayOverrideDao().insert(
+                            DayOverrideEntity(
+                                id = o.id,
+                                profileId = bp.id,
+                                dateUtc = o.dateUtc,
+                                shiftTypeId = o.shiftTypeId,
+                                customStartTime = o.customStartTime,
+                                customEndTime = o.customEndTime,
+                                manualAlarmTime = o.manualAlarmTime
+                            )
+                        )
+                    }
+                    bp.notes.forEach { n ->
+                        db.noteDao().insert(
+                            NoteEntity(
+                                id = n.id,
+                                profileId = bp.id,
+                                dateUtc = n.dateUtc,
+                                position = n.position,
+                                text = n.text
+                            )
+                        )
+                    }
+                    bp.reminders.forEach { r ->
+                        db.reminderDao().insert(
+                            ReminderEntity(
+                                id = r.id,
+                                profileId = bp.id,
+                                dateUtc = r.dateUtc,
+                                timeOfDay = r.timeOfDay,
+                                message = r.message,
+                                isEnabled = r.isEnabled
+                            )
+                        )
+                    }
+                }
+            }
+            ImportResult.Success(
+                profileName = backup.profiles.firstOrNull()?.name ?: "",
+                replaced = true
+            )
+        } catch (t: Throwable) {
+            ImportResult.Failure(t.message ?: "Restore failed")
         }
     }
 

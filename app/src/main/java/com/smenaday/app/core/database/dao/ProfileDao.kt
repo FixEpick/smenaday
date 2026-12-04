@@ -26,6 +26,9 @@ interface ProfileDao {
 
     @Query("SELECT * FROM profiles")
     fun getAll(): Flow<List<ProfileEntity>>
+
+    @Query("DELETE FROM profiles")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -41,4 +44,7 @@ interface ProfileSettingsDao {
 
     @Query("SELECT * FROM profile_settings WHERE profileId = :profileId")
     fun getByProfileId(profileId: Long): Flow<ProfileSettingsEntity?>
+
+    @Query("DELETE FROM profile_settings")
+    suspend fun deleteAll()
 }

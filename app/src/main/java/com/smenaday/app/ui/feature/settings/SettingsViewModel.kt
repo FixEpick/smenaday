@@ -11,6 +11,8 @@ import com.smenaday.app.core.datastore.LocaleReloader
 import com.smenaday.app.core.datastore.ThemeMode
 import com.smenaday.app.core.datastore.UiSettings
 import com.smenaday.app.core.datastore.UiSettingsRepository
+import com.smenaday.app.core.backup.BackupManager
+import com.smenaday.app.core.backup.BackupSettings
 import com.smenaday.app.core.alarm.AlarmScheduler
 import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.database.entity.ProfileEntity
@@ -105,6 +107,25 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
 
+    // ---------- Backup ----------
+
+    /** Настройки локального бэкапа (авто-бэкап, дата последнего). */
+    val backupSettings: StateFlow<BackupSettings> =
+        BackupManager.observe(getApplication()).stateIn(
+            viewModelScope, SharingStarted.WhileSubscribed(5000), BackupSettings()
+        )
+
+    fun setAutoBackup(enabled: Boolean) {
+        viewModelScope.launch {
+            BackupManager.setAutoEnabled(getApplication(), enabled)
+        }
+    }
+
+    /** «Сделать бэкап сейчас» — разовая задача WorkManager. */
+    fun backupNow() {
+        BackupManager.runNow(getApplication())
+    }
+
     // ---------- Export / Import / QR ----------
 
     /** JSON профиля для сохранения в файл. */
@@ -150,6 +171,26 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun consumeImportEvent() {
         _importEvent.value = null
+    }
+
+    // ---------- Restore (полный бэкап) ----------
+
+    /** Результат восстановления полного бэкапа. */
+    private val _restoreEvent = MutableStateFlow<ImportResult?>(null)
+    val restoreEvent: StateFlow<ImportResult?> = _restoreEvent
+
+    fun onRestoreText(text: String) {
+        viewModelScope.launch {
+            val result = ProfileTransfer.importFullDatabaseBackup(getApplication(), text)
+            if (result is ImportResult.Success) {
+                rescheduleAlarms()
+            }
+            _restoreEvent.value = result
+        }
+    }
+
+    fun consumeRestoreEvent() {
+        _restoreEvent.value = null
     }
 
     private fun performImport(text: String, mode: ImportMode) {

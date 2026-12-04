@@ -13,6 +13,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.smenaday.app.core.alarm.AlarmScheduler
 import com.smenaday.app.core.alarm.NotificationHelper
@@ -29,11 +31,23 @@ import com.smenaday.app.ui.theme.SmenadayTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.time.LocalDate
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
     private val uiSettingsRepository by lazy { UiSettingsRepository(applicationContext) }
+
+    /** Дата из deep link виджета (extra OPEN_DATE), ждёт передачи в UI. */
+    private var pendingOpenDate by mutableStateOf<LocalDate?>(null)
+
+    private fun handleOpenDateIntent(intent: android.content.Intent?) {
+        intent?.getStringExtra("OPEN_DATE")?.let { raw ->
+            runCatching { LocalDate.parse(raw) }.getOrNull()?.let {
+                pendingOpenDate = it
+            }
+        }
+    }
 
     override fun attachBaseContext(newBase: Context) {
         // Применяем сохранённую локаль до создания ресурсов (страховка на случай,
@@ -58,6 +72,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         LocaleReloader.onLanguageChanged = { recreate() }
+        handleOpenDateIntent(intent)
         enableEdgeToEdge()
         NotificationHelper.ensureChannels(this)
         // Пересчёт будильника и напоминаний при каждом запуске приложения.
@@ -87,8 +102,13 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightNavigationBars = !darkTheme
                     }
                 }
-                MainScreen()
+                MainScreen(openDate = pendingOpenDate)
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleOpenDateIntent(intent)
     }
 }
