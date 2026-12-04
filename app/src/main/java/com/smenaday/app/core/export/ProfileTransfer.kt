@@ -117,7 +117,8 @@ object ProfileTransfer {
                         BackupPatternDto(
                             anchorDateUtc = it.anchorDateUtc,
                             cycleLength = it.cycleLength,
-                            sequence = it.sequence
+                            sequence = it.sequence,
+                            startDateUtc = it.startDateUtc
                         )
                     },
                     shiftTypes = db.shiftTypeDao().getShiftTypes(pid).first().map {
@@ -235,7 +236,8 @@ object ProfileTransfer {
                                 profileId = bp.id,
                                 anchorDateUtc = p.anchorDateUtc,
                                 cycleLength = p.cycleLength,
-                                sequence = p.sequence
+                                sequence = p.sequence,
+                                startDateUtc = p.startDateUtc
                             )
                         )
                     }
@@ -396,7 +398,8 @@ object ProfileTransfer {
                 PatternDto(
                     anchorDateUtc = it.anchorDateUtc,
                     cycleLength = it.cycleLength,
-                    sequence = it.sequence
+                    sequence = it.sequence,
+                    startDateUtc = it.startDateUtc
                 )
             },
             shiftTypes = types.map { it.toDto() },
@@ -468,7 +471,8 @@ object ProfileTransfer {
                     profileId = pid,
                     anchorDateUtc = p.anchorDateUtc,
                     cycleLength = p.cycleLength,
-                    sequence = p.sequence
+                    sequence = p.sequence,
+                    startDateUtc = p.startDateUtc
                 )
             )
         }

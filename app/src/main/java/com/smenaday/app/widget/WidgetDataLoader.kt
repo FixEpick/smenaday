@@ -37,6 +37,8 @@ internal data class WidgetData(
     val today: EffectiveDay?,
     val tomorrow: EffectiveDay?,
     val week: List<Pair<LocalDate, EffectiveDay>>,
+    /** Ближайшие рабочие смены (до 3 шт., начиная с послезавтра). */
+    val upcoming: List<Pair<LocalDate, EffectiveDay>>,
     val shiftTypes: List<ShiftType>,
     val now: LocalDateTime,
     val todayDate: LocalDate,
@@ -94,6 +96,18 @@ internal object WidgetDataLoader {
                 Triple(computed.first, computed.second, cur)
             }
 
+            // Ближайшие рабочие смены: сканируем 14 дней вперёд, берём до 3.
+            val upcoming = (2..14).map { offset ->
+                val date = today.plusDays(offset.toLong())
+                date to ShiftCalculator.getEffectiveDay(
+                    profileId = base.profile.id,
+                    date = date,
+                    pattern = base.pattern,
+                    overrides = base.overrides,
+                    shiftTypes = base.shiftTypes
+                )
+            }.filter { it.second?.isWorking == true }.take(3)
+
             WidgetData(
                 today = ShiftCalculator.getEffectiveDay(
                     base.profile.id, today, base.pattern, base.overrides, base.shiftTypes
@@ -102,6 +116,7 @@ internal object WidgetDataLoader {
                     base.profile.id, tomorrow, base.pattern, base.overrides, base.shiftTypes
                 ),
                 week = week,
+                upcoming = upcoming,
                 shiftTypes = base.shiftTypes,
                 now = now,
                 todayDate = today,
@@ -230,7 +245,7 @@ internal object WidgetDataLoader {
 
     private fun ShiftPatternEntity.toDomain() = ShiftPattern(
         id = id, profileId = profileId, anchorDateUtc = anchorDateUtc,
-        cycleLength = cycleLength, sequence = sequence
+        cycleLength = cycleLength, sequence = sequence, startDateUtc = startDateUtc
     )
 
     private fun ShiftTypeEntity.toDomain() = ShiftType(

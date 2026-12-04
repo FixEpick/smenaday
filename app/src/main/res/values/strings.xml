@@ -137,6 +137,12 @@
     <string name="section_choose_template">Выберите шаблон</string>
     <string name="section_cycle_setup">Настройка цикла</string>
     <string name="section_today_day">Какой сегодня день?</string>
+    <string name="section_schedule_start">С какой даты начать график?</string>
+    <string name="start_date_today">С сегодняшнего дня</string>
+    <string name="start_date_month">С начала текущего месяца</string>
+    <string name="start_date_year">С начала текущего года</string>
+    <string name="start_date_custom">Своя дата</string>
+    <string name="start_date_pick">Выбрать дату: %1$d.%2$d.%3$d</string>
     <string name="overrides_kept_hint">Больничные, отпуска и подмены сохранятся — изменится только цикл.</string>
 
     <!-- Alarms & reminders (Phase F) -->
@@ -173,9 +179,10 @@
     <string name="widget_hours_unit">ч</string>
     <string name="widget_shifts_unit">см</string>
     <string name="widget_no_data">Нет данных</string>
+    <string name="widget_upcoming">Ближайшие смены</string>
     <string name="widget_desc_small">Смена — маленький (2×2)</string>
     <string name="widget_desc_medium">Смена — средний (4×2)</string>
-    <string name="widget_desc_large">Смена — большой (4×4)</string>
+    <string name="widget_desc_large">Смена — большой (4×3)</string>
 
     <!-- Data: export / import / QR -->
     <string name="section_data">Данные</string>
@@ -198,6 +205,18 @@
     <string name="sync_no_wifi">Не удалось запустить сервер — проверьте Wi-Fi</string>
     <string name="sync_fetch_failed">Не удалось получить профиль по этой ссылке</string>
     <string name="export_ics">Экспорт в календарь (.ics)</string>
+    <string name="shortcut_today">Сегодня</string>
+    <string name="shortcut_stats">Статистика</string>
+    <string name="shortcut_settings">Настройки</string>
+    <string name="stats_mode_month">Месяц</string>
+    <string name="stats_mode_year">Год</string>
+    <string name="download_pdf">Скачать PDF</string>
+    <string name="pdf_year_title">Годовой отчет: %1$d</string>
+    <string name="pdf_col_month">Месяц</string>
+    <string name="pdf_col_shifts">Смен</string>
+    <string name="pdf_col_hours">Часов</string>
+    <string name="pdf_col_net">На руки</string>
+    <string name="pdf_year_total">ВСЕГО ЗА ГОД: %1$d смен, %2$s, %3$s</string>
     <string name="export_profile">Экспортировать профиль</string>
     <string name="import_profile">Импортировать профиль</string>
     <string name="share_qr">Поделиться QR-кодом</string>

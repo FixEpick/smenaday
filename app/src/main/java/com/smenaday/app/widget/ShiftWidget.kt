@@ -334,34 +334,49 @@ class ShiftWidget : GlanceAppWidget() {
                     }
                 }
                 Spacer(GlanceModifier.height(4.dp))
-                // Разбивка по типам смен (до 2 строк)
-                if (data.categoryStats.isEmpty()) {
+                // Ближайшие рабочие смены (до 3)
+                if (data.upcoming.isEmpty()) {
                     Text(
                         text = context.getString(R.string.widget_no_data),
                         style = TextStyle(fontSize = 11.sp, color = textSecondary())
                     )
                 } else {
-                    data.categoryStats.take(2).forEach { cs ->
+                    Text(
+                        text = context.getString(R.string.widget_upcoming),
+                        style = TextStyle(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textSecondary()
+                        ),
+                        maxLines = 1
+                    )
+                    Spacer(GlanceModifier.height(2.dp))
+                    data.upcoming.forEach { (date, day) ->
                         Row(
-                            GlanceModifier.fillMaxWidth(),
+                            GlanceModifier
+                                .fillMaxWidth()
+                                .clickable(actionStartActivity(openDayIntent(context, date))),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 GlanceModifier
                                     .size(8.dp)
-                                    .background(categoryColor(cs.category, data.shiftTypes))
+                                    .background(dayColor(day, data.shiftTypes))
                             ) {}
                             Spacer(GlanceModifier.width(6.dp))
                             Text(
-                                text = categoryLabel(context, cs.category),
-                                style = TextStyle(fontSize = 11.sp, color = textPrimary()),
+                                text = upcomingLabel(context, date),
+                                style = TextStyle(fontSize = 11.sp, color = textSecondary()),
                                 modifier = GlanceModifier.defaultWeight(),
                                 maxLines = 1
                             )
                             Text(
-                                text = "${cs.shifts} ${context.getString(R.string.widget_shifts_unit)}" +
-                                    " · ${cs.hours.roundToInt()} ${context.getString(R.string.widget_hours_unit)}",
-                                style = TextStyle(fontSize = 11.sp, color = textSecondary()),
+                                text = dayLine(context, day),
+                                style = TextStyle(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textPrimary()
+                                ),
                                 maxLines = 1
                             )
                         }
@@ -506,6 +521,12 @@ class ShiftWidget : GlanceAppWidget() {
 
     private fun dateLong(date: LocalDate): String =
         date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()))
+
+    /** "пт, 5 дек" — короткая подпись даты для списка ближайших смен. */
+    private fun upcomingLabel(context: Context, date: LocalDate): String {
+        val dow = date.dayOfWeek.getDisplayName(DayTextStyle.SHORT, Locale.getDefault())
+        return "$dow, ${dateShort(date)}"
+    }
 
     /** "осталось 3:12" / "через 2:05" для рабочей смены, иначе null. */
     private fun statusText(context: Context, day: EffectiveDay?, now: LocalDateTime): String? {

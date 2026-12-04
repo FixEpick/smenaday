@@ -23,6 +23,17 @@ object ShiftCalculator {
         shiftTypes: List<ShiftType>
     ): EffectiveDay {
         val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+        // Даты раньше «даты начала графика» — пустые (OFF), без цвета смены.
+        if (pattern.startDateUtc > 0 && dateUtc < pattern.startDateUtc) {
+            return EffectiveDay(
+                date = date,
+                category = ShiftCategory.OFF,
+                shiftTypeId = null,
+                startTime = null,
+                endTime = null,
+                isOvernight = false
+            )
+        }
         val override = overrides.firstOrNull {
             it.profileId == profileId && it.dateUtc == dateUtc
         }

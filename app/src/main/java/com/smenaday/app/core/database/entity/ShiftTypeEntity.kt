@@ -61,5 +61,7 @@ data class ShiftPatternEntity(
     val profileId: Long,
     val anchorDateUtc: Long,
     val cycleLength: Int,
-    val sequence: String
+    val sequence: String,
+    /** Дата начала графика (UTC millis). 0 — без ограничения (легаси). */
+    val startDateUtc: Long = 0
 )

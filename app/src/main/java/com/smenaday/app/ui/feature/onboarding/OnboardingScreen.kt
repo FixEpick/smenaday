@@ -30,6 +30,7 @@ import com.smenaday.app.R
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.ui.components.CycleBuilder
 import com.smenaday.app.ui.components.CycleStartPicker
+import com.smenaday.app.ui.components.ScheduleStartSection
 import com.smenaday.app.ui.util.categoryLabel
 
 @Composable
@@ -91,6 +92,16 @@ fun OnboardingScreen(viewModel: OnboardingViewModel = viewModel()) {
             cycle = state.effectiveCycle,
             selectedIndex = state.cycleStartIndex,
             onSelect = viewModel::setCycleStartIndex
+        )
+
+        // С какой даты начать график
+        Text(
+            text = stringResource(R.string.section_schedule_start),
+            style = MaterialTheme.typography.titleSmall
+        )
+        ScheduleStartSection(
+            currentStartDateUtc = state.startDateUtc,
+            onChange = viewModel::setStartDate
         )
 
         Button(

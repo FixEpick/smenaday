@@ -690,7 +690,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     private fun ShiftPatternEntity.toDomain() = ShiftPattern(
         id = id, profileId = profileId, anchorDateUtc = anchorDateUtc,
-        cycleLength = cycleLength, sequence = sequence
+        cycleLength = cycleLength, sequence = sequence, startDateUtc = startDateUtc
     )
 
     private fun ShiftTypeEntity.toDomain() = ShiftType(

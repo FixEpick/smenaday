@@ -161,7 +161,7 @@ object AlarmScheduler {
     private fun com.smenaday.app.core.database.entity.ShiftPatternEntity.toDomain() =
         ShiftPattern(
             id = id, profileId = profileId, anchorDateUtc = anchorDateUtc,
-            cycleLength = cycleLength, sequence = sequence
+            cycleLength = cycleLength, sequence = sequence, startDateUtc = startDateUtc
         )
 
     private fun com.smenaday.app.core.database.entity.ShiftTypeEntity.toDomain() = ShiftType(

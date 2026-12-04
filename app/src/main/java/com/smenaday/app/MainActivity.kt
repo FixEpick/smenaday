@@ -41,6 +41,16 @@ class MainActivity : ComponentActivity() {
     /** Дата из deep link виджета (extra OPEN_DATE), ждёт передачи в UI. */
     private var pendingOpenDate by mutableStateOf<LocalDate?>(null)
 
+    /** Запрос на переключение вкладки из ярлыка: (target, nonce) — nonce для повторных нажатий. */
+    private var pendingShortcut by mutableStateOf<Pair<String, Int>?>(null)
+    private var shortcutNonce = 0
+
+    private fun handleShortcutIntent(intent: android.content.Intent?) {
+        intent?.getStringExtra("SHORTCUT_TARGET")?.let { target ->
+            pendingShortcut = target to ++shortcutNonce
+        }
+    }
+
     private fun handleOpenDateIntent(intent: android.content.Intent?) {
         intent?.getStringExtra("OPEN_DATE")?.let { raw ->
             runCatching { LocalDate.parse(raw) }.getOrNull()?.let {
@@ -73,6 +83,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         LocaleReloader.onLanguageChanged = { recreate() }
         handleOpenDateIntent(intent)
+        handleShortcutIntent(intent)
         enableEdgeToEdge()
         NotificationHelper.ensureChannels(this)
         // Пересчёт будильника и напоминаний при каждом запуске приложения.
@@ -102,7 +113,10 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightNavigationBars = !darkTheme
                     }
                 }
-                MainScreen(openDate = pendingOpenDate)
+                MainScreen(
+                    openDate = pendingOpenDate,
+                    shortcutTarget = pendingShortcut
+                )
             }
         }
     }
@@ -110,5 +124,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         handleOpenDateIntent(intent)
+        handleShortcutIntent(intent)
     }
 }

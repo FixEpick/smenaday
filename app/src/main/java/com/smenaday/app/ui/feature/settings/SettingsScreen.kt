@@ -93,6 +93,7 @@ import com.smenaday.app.core.sync.SyncSession
 import com.smenaday.app.core.updater.UpdateInfo
 import com.smenaday.app.ui.components.CycleBuilder
 import com.smenaday.app.ui.components.CycleStartPicker
+import com.smenaday.app.ui.components.ScheduleStartSection
 import com.smenaday.app.ui.feature.onboarding.SchedulePreset
 
 private enum class SettingsPage { MAIN, SHIFT_TYPES, SCHEDULE }
@@ -375,8 +376,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 SettingsPage.SCHEDULE -> ScheduleContent(
                     cycleDays = state.cycleDays,
                     startIndex = state.cycleStartIndex,
-                    onSave = { cycle, startIndex ->
-                        viewModel.updateCycle(cycle, startIndex)
+                    startDateUtc = state.scheduleStartDateUtc,
+                    onSave = { cycle, startIndex, startDateUtc ->
+                        viewModel.updateCycle(cycle, startIndex, startDateUtc)
                         page = SettingsPage.MAIN
                     }
                 )
@@ -1002,7 +1004,8 @@ private fun isBatteryOptimized(context: Context): Boolean {
 private fun ScheduleContent(
     cycleDays: List<ShiftCategory>,
     startIndex: Int,
-    onSave: (List<ShiftCategory>, Int) -> Unit
+    startDateUtc: Long,
+    onSave: (List<ShiftCategory>, Int, Long) -> Unit
 ) {
     var days by remember(cycleDays) { mutableStateOf(cycleDays) }
     // «Свой цикл» выбран, если текущий цикл не совпадает ни с одним шаблоном
@@ -1016,6 +1019,7 @@ private fun ScheduleContent(
     var startIdx by remember(startIndex, cycleDays) {
         mutableStateOf(startIndex.coerceIn(0, cycleDays.size.coerceAtLeast(1) - 1))
     }
+    var scheduleStart by remember(startDateUtc) { mutableStateOf(startDateUtc) }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // --- Секция 1: шаблон ---
@@ -1063,7 +1067,14 @@ private fun ScheduleContent(
             )
         }
 
-        // --- Секция 3: какой сегодня день ---
+        // --- Секция 3: с какой даты начать график ---
+        SectionHeader(stringResource(R.string.section_schedule_start))
+        ScheduleStartSection(
+            currentStartDateUtc = scheduleStart,
+            onChange = { scheduleStart = it }
+        )
+
+        // --- Секция 4: какой сегодня день ---
         SectionHeader(stringResource(R.string.section_today_day))
         CycleStartPicker(
             cycle = days,
@@ -1078,9 +1089,9 @@ private fun ScheduleContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // --- Секция 4: сохранение ---
+        // --- Секция 5: сохранение ---
         Button(
-            onClick = { onSave(days, startIdx.coerceIn(0, days.size - 1)) },
+            onClick = { onSave(days, startIdx.coerceIn(0, days.size - 1), scheduleStart) },
             enabled = days.isNotEmpty(),
             modifier = Modifier.fillMaxWidth()
         ) {

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="today"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_today"
+        android:shortcutLongLabel="@string/shortcut_today">
+        <intent
+            android:action="com.smenaday.app.SHORTCUT">
+            <extra
+                android:name="SHORTCUT_TARGET"
+                android:value="calendar" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="stats"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_stats"
+        android:shortcutLongLabel="@string/shortcut_stats">
+        <intent
+            android:action="com.smenaday.app.SHORTCUT">
+            <extra
+                android:name="SHORTCUT_TARGET"
+                android:value="stats" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="settings"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_settings"
+        android:shortcutLongLabel="@string/shortcut_settings">
+        <intent
+            android:action="com.smenaday.app.SHORTCUT">
+            <extra
+                android:name="SHORTCUT_TARGET"
+                android:value="settings" />
+        </intent>
+    </shortcut>
+</shortcuts>

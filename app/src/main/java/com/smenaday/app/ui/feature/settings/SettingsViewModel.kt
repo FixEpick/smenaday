@@ -61,7 +61,9 @@ data class SettingsUiState(
     val shiftTypes: List<ShiftTypeEntity> = emptyList(),
     val cycleDays: List<ShiftCategory> = emptyList(),
     /** Индекс дня цикла, который является «сегодня» (0-based). */
-    val cycleStartIndex: Int = 0
+    val cycleStartIndex: Int = 0,
+    /** Дата начала графика (UTC millis). 0 — без ограничения. */
+    val scheduleStartDateUtc: Long = 0
 )
 
 /** Событие для UI после импорта профиля. */
@@ -110,7 +112,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 val days = ChronoUnit.DAYS.between(anchor, LocalDate.now())
                 val len = p.cycleLength.coerceAtLeast(1)
                 ((days % len) + len) % len
-            }?.toInt() ?: 0
+            }?.toInt() ?: 0,
+            scheduleStartDateUtc = pattern?.startDateUtc ?: 0
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
 
@@ -239,7 +242,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private fun ShiftPatternEntity.toDomain() = ShiftPattern(
         id = id, profileId = profileId, anchorDateUtc = anchorDateUtc,
-        cycleLength = cycleLength, sequence = sequence
+        cycleLength = cycleLength, sequence = sequence, startDateUtc = startDateUtc
     )
 
     private fun ShiftTypeEntity.toDomain() = ShiftType(
@@ -341,22 +344,28 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * Смена цикла графика: обновляем только ShiftPattern
-     * (sequence + cycleLength + anchorDateUtc).
-     * anchorDateUtc = сегодня - startIndex, чтобы «сегодня» было
-     * выбранным днём цикла. DayOverride (больничные, отпуска, подмены) НЕ трогаем.
+     * (sequence + cycleLength + anchorDateUtc + startDateUtc).
+     * anchorDateUtc = опорная дата - startIndex, где опорная дата =
+     * startDateUtc (если задана) или сегодня. DayOverride НЕ трогаем.
      */
-    fun updateCycle(cycle: List<ShiftCategory>, startIndex: Int = 0) {
+    fun updateCycle(cycle: List<ShiftCategory>, startIndex: Int = 0, startDateUtc: Long = 0) {
         viewModelScope.launch {
             val profile = profileFlow.first() ?: return@launch
             val existing = patternFlow.first()
-            val anchor = LocalDate.now().minusDays(startIndex.coerceAtLeast(0).toLong())
+            val referenceDate = if (startDateUtc > 0) {
+                DateTimeConverters.utcMillisToLocalDate(startDateUtc)
+            } else {
+                LocalDate.now()
+            }
+            val anchor = referenceDate.minusDays(startIndex.coerceAtLeast(0).toLong())
             val anchorUtc = DateTimeConverters.localDateToUtcMillis(anchor)
             if (existing != null) {
                 db.shiftPatternDao().update(
                     existing.copy(
                         cycleLength = cycle.size,
                         sequence = cycle.joinToString(",") { it.name },
-                        anchorDateUtc = anchorUtc
+                        anchorDateUtc = anchorUtc,
+                        startDateUtc = startDateUtc
                     )
                 )
             } else {
@@ -365,7 +374,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         profileId = profile.id,
                         anchorDateUtc = anchorUtc,
                         cycleLength = cycle.size,
-                        sequence = cycle.joinToString(",") { it.name }
+                        sequence = cycle.joinToString(",") { it.name },
+                        startDateUtc = startDateUtc
                     )
                 )
             }

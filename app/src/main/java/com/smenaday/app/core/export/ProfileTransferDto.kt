@@ -49,7 +49,8 @@ data class SettingsDto(
 data class PatternDto(
     val anchorDateUtc: Long,
     val cycleLength: Int,
-    val sequence: String
+    val sequence: String,
+    val startDateUtc: Long = 0
 )
 
 @Serializable
@@ -120,7 +121,8 @@ data class BackupSettingsDto(
 data class BackupPatternDto(
     val anchorDateUtc: Long,
     val cycleLength: Int,
-    val sequence: String
+    val sequence: String,
+    val startDateUtc: Long = 0
 )
 
 @Serializable

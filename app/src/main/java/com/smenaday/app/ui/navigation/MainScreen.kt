@@ -14,6 +14,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,7 +41,8 @@ private const val TAB_SETTINGS = 2
 fun MainScreen(
     viewModel: CalendarViewModel = viewModel(),
     onboardingViewModel: OnboardingViewModel = viewModel(),
-    openDate: LocalDate? = null
+    openDate: LocalDate? = null,
+    shortcutTarget: Pair<String, Int>? = null
 ) {
     val hasProfile by onboardingViewModel.hasProfile.collectAsState()
 
@@ -56,6 +58,17 @@ fun MainScreen(
     }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(TAB_CALENDAR) }
+
+    // Ярлыки приложения: переключаем вкладку по SHORTCUT_TARGET (calendar/stats/settings).
+    LaunchedEffect(shortcutTarget) {
+        shortcutTarget?.let { (target, _) ->
+            selectedTab = when (target) {
+                "stats" -> TAB_STATS
+                "settings" -> TAB_SETTINGS
+                else -> TAB_CALENDAR
+            }
+        }
+    }
 
     Scaffold(
         bottomBar = {

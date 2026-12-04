@@ -30,7 +30,7 @@ import com.smenaday.app.core.database.entity.ShiftTypeEntity
         NoteEntity::class,
         ReminderEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -54,7 +54,16 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "smenaday.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+            }
+        }
+
+        /** v1 → v2: дата начала графика в shift_patterns. */
+        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE shift_patterns ADD COLUMN startDateUtc INTEGER NOT NULL DEFAULT 0"
+                )
             }
         }
     }

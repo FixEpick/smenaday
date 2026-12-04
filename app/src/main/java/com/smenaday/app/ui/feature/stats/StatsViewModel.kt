@@ -24,10 +24,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import java.time.LocalDate
+import java.time.Month
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
@@ -46,9 +49,14 @@ data class MonthBar(
     val netPay: Double
 )
 
+/** Режим отображения статистики: месяц или год. */
+enum class StatsMode { MONTH, YEAR }
+
 data class StatsUiState(
     val isLoading: Boolean = true,
+    val mode: StatsMode = StatsMode.MONTH,
     val month: YearMonth? = null,
+    val year: Int = 0,
     val currency: String = "₽",
     val netPay: Double = 0.0,
     val grossPay: Double = 0.0,
@@ -68,6 +76,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getInstance(application)
 
     private val selectedMonth = MutableStateFlow(YearMonth.now())
+    private val selectedMode = MutableStateFlow(StatsMode.MONTH)
 
     private val profileFlow = db.profileDao().getAll().map { it.firstOrNull() }
 
@@ -103,20 +112,35 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         profileFlow, settingsFlow, patternFlow, shiftTypesFlow, overridesFlow
     ) { p, s, pat, t, o -> StatsData(p, s, pat, t, o) }
 
-    val uiState: StateFlow<StatsUiState> = combine(selectedMonth, data) { month, d ->
-        buildUiState(month, d.profile, d.settings, d.pattern, d.types, d.overrides)
+    val uiState: StateFlow<StatsUiState> = combine(
+        selectedMonth, selectedMode, data
+    ) { month, mode, d ->
+        buildUiState(month, mode, d.profile, d.settings, d.pattern, d.types, d.overrides)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StatsUiState())
 
+    fun setMode(mode: StatsMode) {
+        selectedMode.value = mode
+    }
+
     fun previousMonth() {
-        selectedMonth.value = selectedMonth.value.minusMonths(1)
+        if (selectedMode.value == StatsMode.YEAR) {
+            selectedMonth.value = selectedMonth.value.minusYears(1)
+        } else {
+            selectedMonth.value = selectedMonth.value.minusMonths(1)
+        }
     }
 
     fun nextMonth() {
-        selectedMonth.value = selectedMonth.value.plusMonths(1)
+        if (selectedMode.value == StatsMode.YEAR) {
+            selectedMonth.value = selectedMonth.value.plusYears(1)
+        } else {
+            selectedMonth.value = selectedMonth.value.plusMonths(1)
+        }
     }
 
     private fun buildUiState(
         month: YearMonth,
+        mode: StatsMode,
         profile: ProfileEntity?,
         settings: ProfileSettingsEntity?,
         pattern: ShiftPatternEntity?,
@@ -131,7 +155,15 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         val shiftTypes = types.map { it.toDomain() }
         val ovs = overrides.map { it.toDomain() }
 
-        val period = StatsPeriod(month.atDay(1), month.plusMonths(1).atDay(1))
+        val isYear = mode == StatsMode.YEAR
+        val period = if (isYear) {
+            StatsPeriod(
+                LocalDate.of(month.year, 1, 1),
+                LocalDate.of(month.year + 1, 1, 1)
+            )
+        } else {
+            StatsPeriod(month.atDay(1), month.plusMonths(1).atDay(1))
+        }
         val result = StatsCalculator.calculateStats(period, p, shiftTypes, pat, ovs, s)
 
         // Разбивка по категориям: прогоняем калькулятор с одним типом за раз
@@ -152,18 +184,29 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Гистограмма: количество смен за последние 6 месяцев (включая выбранный)
-        val monthlyShifts = (0..5).map { back ->
-            val m = month.minusMonths((5 - back).toLong())
-            val r = StatsCalculator.calculateStats(
-                StatsPeriod(m.atDay(1), m.plusMonths(1).atDay(1)),
-                p, shiftTypes, pat, ovs, s
-            )
-            MonthBar(m, r.totalShifts, r.netPay)
+        // Гистограмма: год — 12 месяцев, месяц — последние 6 месяцев
+        val monthlyShifts = if (isYear) {
+            (1..12).map { m ->
+                val ym = YearMonth.of(month.year, m)
+                val r = StatsCalculator.calculateStats(
+                    StatsPeriod(ym.atDay(1), ym.plusMonths(1).atDay(1)),
+                    p, shiftTypes, pat, ovs, s
+                )
+                MonthBar(ym, r.totalShifts, r.netPay)
+            }
+        } else {
+            (0..5).map { back ->
+                val m = month.minusMonths((5 - back).toLong())
+                val r = StatsCalculator.calculateStats(
+                    StatsPeriod(m.atDay(1), m.plusMonths(1).atDay(1)),
+                    p, shiftTypes, pat, ovs, s
+                )
+                MonthBar(m, r.totalShifts, r.netPay)
+            }
         }
 
-        // Прогноз на следующий месяц
-        val forecast = ForecastCalculator.forecastNextMonth(
+        // Прогноз на следующий месяц (только для месячного режима)
+        val forecast = if (isYear) null else ForecastCalculator.forecastNextMonth(
             profile = p,
             settings = s,
             pattern = pat,
@@ -173,7 +216,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         )
         return StatsUiState(
             isLoading = false,
+            mode = mode,
             month = month,
+            year = month.year,
             currency = s?.currencySymbol ?: "₽",
             netPay = result.netPay,
             grossPay = result.grossPay,
@@ -182,10 +227,71 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             nightHours = result.nightHours,
             overtimeHours = result.overtimeHours,
             categories = categories,
-            forecastHours = forecast.totalHours,
-            forecastNetPay = forecast.netPay,
-            forecastMonth = month.plusMonths(1).month,
+            forecastHours = forecast?.totalHours ?: 0.0,
+            forecastNetPay = forecast?.netPay ?: 0.0,
+            forecastMonth = forecast?.let { month.plusMonths(1).month },
             monthlyShifts = monthlyShifts
+        )
+    }
+
+    /**
+     * Генерация годового PDF-отчёта (A4): таблица по месяцам + итог.
+     * null — нет профиля/паттерна.
+     */
+    suspend fun exportYearPdf(year: Int): ByteArray? {
+        val d = data.first()
+        val profileEntity = d.profile ?: return null
+        val patternEntity = d.pattern ?: return null
+        val p = profileEntity.toDomain()
+        val s = d.settings?.toDomain()
+        val pat = patternEntity.toDomain()
+        val shiftTypes = d.types.map { it.toDomain() }
+        val ovs = d.overrides.map { it.toDomain() }
+
+        val locale = Locale.getDefault()
+        val monthNames = (1..12).map {
+            Month.of(it).getDisplayName(TextStyle.FULL, locale)
+        }
+        val rows = (1..12).map { m ->
+            val ym = YearMonth.of(year, m)
+            val r = StatsCalculator.calculateStats(
+                StatsPeriod(ym.atDay(1), ym.plusMonths(1).atDay(1)),
+                p, shiftTypes, pat, ovs, s
+            )
+            com.smenaday.app.core.export.YearMonthRow(
+                monthName = monthNames[m - 1],
+                shifts = r.totalShifts,
+                hours = r.totalHours,
+                netPay = r.netPay
+            )
+        }
+        val labels = com.smenaday.app.core.export.YearPdfLabels(
+            title = getApplication<Application>().getString(
+                com.smenaday.app.R.string.pdf_year_title
+            ),
+            colMonth = getApplication<Application>().getString(
+                com.smenaday.app.R.string.pdf_col_month
+            ),
+            colShifts = getApplication<Application>().getString(
+                com.smenaday.app.R.string.pdf_col_shifts
+            ),
+            colHours = getApplication<Application>().getString(
+                com.smenaday.app.R.string.pdf_col_hours
+            ),
+            colNet = getApplication<Application>().getString(
+                com.smenaday.app.R.string.pdf_col_net
+            ),
+            totalLabel = getApplication<Application>().getString(
+                com.smenaday.app.R.string.pdf_year_total
+            )
+        )
+        return com.smenaday.app.core.export.YearPdfExporter.buildPdf(
+            year = year,
+            profileName = p.name,
+            rows = rows,
+            currency = s?.currencySymbol ?: "₽",
+            appName = "Smenaday",
+            labels = labels
         )
     }
 
@@ -214,7 +320,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun ShiftPatternEntity.toDomain() = ShiftPattern(
         id = id, profileId = profileId, anchorDateUtc = anchorDateUtc,
-        cycleLength = cycleLength, sequence = sequence
+        cycleLength = cycleLength, sequence = sequence, startDateUtc = startDateUtc
     )
 
     private fun ShiftTypeEntity.toDomain() = ShiftType(

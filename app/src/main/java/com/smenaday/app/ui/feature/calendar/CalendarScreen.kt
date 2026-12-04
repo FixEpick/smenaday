@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Card
@@ -176,7 +175,7 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                 pdfLauncher.launch("smenaday-$month.pdf")
             }) {
                 Icon(
-                    imageVector = Icons.Filled.DateRange,
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.ic_download),
                     contentDescription = stringResource(R.string.export_pdf)
                 )
             }

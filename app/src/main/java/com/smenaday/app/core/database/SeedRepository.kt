@@ -25,12 +25,14 @@ class SeedRepository(private val db: AppDatabase) {
     /**
      * Сидирование (вызывается только при пустой БД — после онбординга).
      * @param cycleStartIndex индекс дня цикла, который является «сегодня» (0-based).
-     * Якорь сдвигается в прошлое: anchor = сегодня - cycleStartIndex.
+     * Якорь сдвигается в прошлое: anchor = опорная дата - cycleStartIndex,
+     * где опорная дата = startDateUtc (если задана) или сегодня.
      */
     suspend fun seed(
         profileName: String,
         cycle: List<ShiftCategory>,
-        cycleStartIndex: Int = 0
+        cycleStartIndex: Int = 0,
+        startDateUtc: Long = 0
     ) {
         val profileId = db.profileDao().insert(
             ProfileEntity(
@@ -55,14 +57,20 @@ class SeedRepository(private val db: AppDatabase) {
             )
         )
         seedShiftTypes(profileId)
+        val referenceDate = if (startDateUtc > 0) {
+            DateTimeConverters.utcMillisToLocalDate(startDateUtc)
+        } else {
+            LocalDate.now()
+        }
         db.shiftPatternDao().insert(
             ShiftPatternEntity(
                 profileId = profileId,
                 anchorDateUtc = DateTimeConverters.localDateToUtcMillis(
-                    LocalDate.now().minusDays(cycleStartIndex.coerceAtLeast(0).toLong())
+                    referenceDate.minusDays(cycleStartIndex.coerceAtLeast(0).toLong())
                 ),
                 cycleLength = cycle.size,
-                sequence = cycle.joinToString(",") { it.name }
+                sequence = cycle.joinToString(",") { it.name },
+                startDateUtc = startDateUtc
             )
         )
     }

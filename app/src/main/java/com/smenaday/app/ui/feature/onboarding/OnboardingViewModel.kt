@@ -38,6 +38,8 @@ data class OnboardingUiState(
     val preset: SchedulePreset = SchedulePreset.TWO_ON_TWO_OFF,
     val customCycle: List<ShiftCategory> = listOf(ShiftCategory.DAY, ShiftCategory.OFF),
     val cycleStartIndex: Int = 0,
+    /** Дата начала графика (UTC millis). -1 — не выбрана (по умолчанию «сегодня»). */
+    val startDateUtc: Long = -1,
     val isSaving: Boolean = false
 ) {
     val effectiveCycle: List<ShiftCategory>
@@ -74,6 +76,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.value = _uiState.value.copy(cycleStartIndex = index)
     }
 
+    /** Дата начала графика (UTC millis, уже resolved). */
+    fun setStartDate(utcMillis: Long) {
+        _uiState.value = _uiState.value.copy(startDateUtc = utcMillis)
+    }
+
     fun finish() {
         val state = _uiState.value
         if (state.isSaving || state.effectiveCycle.isEmpty()) return
@@ -81,7 +88,13 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
             _uiState.value = state.copy(isSaving = true)
             val cycle = state.effectiveCycle
             val index = state.cycleStartIndex.coerceIn(0, cycle.size - 1)
-            seedRepository.seed(state.profileName, cycle, index)
+            val startDate = if (state.startDateUtc > 0) {
+                state.startDateUtc
+            } else {
+                com.smenaday.app.core.domain.DateTimeConverters
+                    .localDateToUtcMillis(java.time.LocalDate.now())
+            }
+            seedRepository.seed(state.profileName, cycle, index, startDate)
         }
     }
 }
