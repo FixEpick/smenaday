@@ -9,6 +9,13 @@ plugins {
     alias(libs.plugins.detekt)
 }
 
+// Локальная release-сборка без секретов CI подписывается debug-ключом.
+// В CI (env/props заданы) используется полноценный release-keystore.
+val hasReleaseSigning = listOf("KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD").all { name ->
+    !System.getenv(name).isNullOrBlank() ||
+        !(project.findProperty(name) as String?).isNullOrBlank()
+}
+
 android {
     namespace = "com.smenaday.app"
     compileSdk {
@@ -42,13 +49,6 @@ android {
             keyPassword = System.getenv("KEY_PASSWORD")
                 ?: (project.findProperty("KEY_PASSWORD") as String?)
         }
-    }
-
-    // Локальная release-сборка без секретов CI подписывается debug-ключом.
-    // В CI (env/props заданы) используется полноценный release-keystore.
-    val hasReleaseSigning = listOf("KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD").all { name ->
-        !System.getenv(name).isNullOrBlank() ||
-            !(project.findProperty(name) as String?).isNullOrBlank()
     }
 
     flavorDimensions += "channel"
