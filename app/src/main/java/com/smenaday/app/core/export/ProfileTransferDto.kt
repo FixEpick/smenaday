@@ -3,6 +3,7 @@ package com.smenaday.app.core.export
 import com.smenaday.app.core.model.HourPrecision
 import com.smenaday.app.core.model.NightBonusType
 import com.smenaday.app.core.model.PayMethod
+import com.smenaday.app.core.model.PayMode
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.TaxDisplayMode
 import kotlinx.serialization.Serializable
@@ -42,7 +43,11 @@ data class SettingsDto(
     val taxDisplayMode: TaxDisplayMode,
     val hourPrecision: HourPrecision,
     val nightIntervalStart: String,
-    val nightIntervalEnd: String
+    val nightIntervalEnd: String,
+    val payMode: PayMode = PayMode.BY_SHIFT,
+    val monthlySalary: Double = 0.0,
+    /** Категории смен, входящих в оклад (ID типов при импорте генерируются заново). */
+    val salaryShiftCategories: List<ShiftCategory> = emptyList()
 )
 
 @Serializable
@@ -114,7 +119,10 @@ data class BackupSettingsDto(
     val taxDisplayMode: TaxDisplayMode,
     val hourPrecision: HourPrecision,
     val nightIntervalStart: String,
-    val nightIntervalEnd: String
+    val nightIntervalEnd: String,
+    val payMode: PayMode = PayMode.BY_SHIFT,
+    val monthlySalary: Double = 0.0,
+    val salaryShiftTypeIds: String = ""
 )
 
 @Serializable

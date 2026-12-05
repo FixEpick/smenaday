@@ -102,7 +102,7 @@ import com.smenaday.app.ui.components.CycleStartPicker
 import com.smenaday.app.ui.components.ScheduleStartSection
 import com.smenaday.app.ui.feature.onboarding.SchedulePreset
 
-private enum class SettingsPage { MAIN, SHIFT_TYPES, SCHEDULE, HELP, ABOUT }
+private enum class SettingsPage { MAIN, SHIFT_TYPES, SCHEDULE, FINANCE, DATA, PERMISSIONS, HELP, ABOUT }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -303,6 +303,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                             SettingsPage.MAIN -> stringResource(R.string.settings_title)
                             SettingsPage.SHIFT_TYPES -> stringResource(R.string.shift_types_title)
                             SettingsPage.SCHEDULE -> stringResource(R.string.schedule_settings)
+                            SettingsPage.FINANCE -> stringResource(R.string.finance_title)
+                            SettingsPage.DATA -> stringResource(R.string.data_title)
+                            SettingsPage.PERMISSIONS -> stringResource(R.string.permissions_title)
                             SettingsPage.HELP -> stringResource(R.string.help_title)
                             SettingsPage.ABOUT -> stringResource(R.string.about_title)
                         }
@@ -333,21 +336,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     viewModel = viewModel,
                     onShiftTypesClick = { page = SettingsPage.SHIFT_TYPES },
                     onScheduleClick = { page = SettingsPage.SCHEDULE },
+                    onFinanceClick = { page = SettingsPage.FINANCE },
+                    onDataClick = { page = SettingsPage.DATA },
+                    onPermissionsClick = { page = SettingsPage.PERMISSIONS },
                     onProfileClick = { showProfileDialog = true },
-                    onExportClick = { exportLauncher.launch("smenaday-profile.json") },
-                    onImportClick = {
-                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                    },
-                    onScanQrClick = scanQrLauncher,
-                    onShareQrClick = { showQrDialog = true },
-                    onRestoreClick = {
-                        restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                    },
-                    onSyncSendClick = { showSyncSendDialog = true },
-                    onIcsExportClick = {
-                        val ym = java.time.YearMonth.now()
-                        icsLauncher.launch("smenaday_${ym.year}_${ym.monthValue.toString().padStart(2, '0')}.ics")
-                    },
                     onHelpClick = { page = SettingsPage.HELP },
                     onAboutClick = { page = SettingsPage.ABOUT }
                 )
@@ -364,6 +356,29 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                         page = SettingsPage.MAIN
                     }
                 )
+                SettingsPage.FINANCE -> FinanceContent(
+                    state = state,
+                    viewModel = viewModel
+                )
+                SettingsPage.DATA -> DataContent(
+                    backupSettings = backupSettings,
+                    viewModel = viewModel,
+                    onExportClick = { exportLauncher.launch("smenaday-profile.json") },
+                    onImportClick = {
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                    onScanQrClick = scanQrLauncher,
+                    onShareQrClick = { showQrDialog = true },
+                    onRestoreClick = {
+                        restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    },
+                    onSyncSendClick = { showSyncSendDialog = true },
+                    onIcsExportClick = {
+                        val ym = java.time.YearMonth.now()
+                        icsLauncher.launch("smenaday_${ym.year}_${ym.monthValue.toString().padStart(2, '0')}.ics")
+                    }
+                )
+                SettingsPage.PERMISSIONS -> PermissionsContent()
                 SettingsPage.HELP -> HelpContent()
                 SettingsPage.ABOUT -> AboutContent()
             }
@@ -468,14 +483,10 @@ private fun MainSettingsContent(
     viewModel: SettingsViewModel,
     onShiftTypesClick: () -> Unit,
     onScheduleClick: () -> Unit,
+    onFinanceClick: () -> Unit,
+    onDataClick: () -> Unit,
+    onPermissionsClick: () -> Unit,
     onProfileClick: () -> Unit,
-    onExportClick: () -> Unit,
-    onImportClick: () -> Unit,
-    onScanQrClick: () -> Unit,
-    onShareQrClick: () -> Unit,
-    onRestoreClick: () -> Unit,
-    onSyncSendClick: () -> Unit,
-    onIcsExportClick: () -> Unit,
     onHelpClick: () -> Unit,
     onAboutClick: () -> Unit
 ) {
@@ -517,87 +528,29 @@ private fun MainSettingsContent(
             value = "",
             onClick = onScheduleClick
         )
-    }
-
-    // Валюта и налоги
-    SettingsSection(stringResource(R.string.section_currency_tax)) {
-        CurrencyTaxEditor(
-            currency = state.currencySymbol,
-            taxPercent = state.taxPercent,
-            onCurrencyChange = viewModel::updateCurrencySymbol,
-            onTaxChange = viewModel::updateTaxPercent
+        SettingClickableRow(
+            title = stringResource(R.string.finance_title),
+            subtitle = stringResource(R.string.finance_sub),
+            value = "",
+            onClick = onFinanceClick
         )
     }
 
-    // Данные: экспорт / импорт / QR
-    SettingsSection(stringResource(R.string.section_data)) {
+    // Данные и разрешения — отдельные экраны
+    SettingsSection(stringResource(R.string.section_system)) {
         SettingClickableRow(
-            title = stringResource(R.string.export_profile),
-            subtitle = stringResource(R.string.export_profile_sub),
+            title = stringResource(R.string.data_title),
+            subtitle = stringResource(R.string.data_sub),
             value = "",
-            onClick = onExportClick
-        )
-        SettingClickableRow(
-            title = stringResource(R.string.import_profile),
-            subtitle = stringResource(R.string.import_profile_sub),
-            value = "",
-            onClick = onImportClick
+            onClick = onDataClick
         )
         SettingClickableRow(
-            title = stringResource(R.string.scan_qr),
-            subtitle = stringResource(R.string.scan_qr_sub),
+            title = stringResource(R.string.permissions_title),
+            subtitle = stringResource(R.string.permissions_sub),
             value = "",
-            onClick = onScanQrClick
+            onClick = onPermissionsClick,
+            trailing = { PermissionsStatusIcon() }
         )
-        SettingClickableRow(
-            title = stringResource(R.string.share_qr),
-            subtitle = stringResource(R.string.share_qr_sub),
-            value = "",
-            onClick = onShareQrClick
-        )
-
-        // Резервное копирование
-        SettingSwitchRow(
-            title = stringResource(R.string.auto_backup_weekly),
-            subtitle = stringResource(R.string.auto_backup_weekly_sub),
-            checked = backupSettings.autoEnabled,
-            onCheckedChange = viewModel::setAutoBackup
-        )
-        SettingInfoRow(
-            title = stringResource(R.string.last_backup),
-            value = backupSettings.lastBackupAt?.let {
-                SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(it))
-            } ?: stringResource(R.string.backup_never)
-        )
-        SettingClickableRow(
-            title = stringResource(R.string.backup_now),
-            subtitle = stringResource(R.string.backup_now_sub),
-            value = "",
-            onClick = viewModel::backupNow
-        )
-        SettingClickableRow(
-            title = stringResource(R.string.restore_backup),
-            subtitle = stringResource(R.string.restore_backup_sub),
-            value = "",
-            onClick = onRestoreClick
-        )
-        SettingClickableRow(
-            title = stringResource(R.string.sync_send),
-            subtitle = stringResource(R.string.sync_send_sub),
-            value = "",
-            onClick = onSyncSendClick
-        )
-        SettingClickableRow(
-            title = stringResource(R.string.export_ics),
-            subtitle = stringResource(R.string.export_ics_sub),
-            value = "",
-            onClick = onIcsExportClick
-        )
-    }
-
-    // Разрешения для будильников и уведомлений
-    SettingsSection(stringResource(R.string.section_permissions)) {
-        PermissionsCard()
     }
 
     // Помощь
@@ -750,7 +703,7 @@ private fun LanguageSelector(selected: AppLanguage, onSelect: (AppLanguage) -> U
 }
 
 @Composable
-private fun SettingSwitchRow(
+fun SettingSwitchRow(
     title: String,
     subtitle: String? = null,
     checked: Boolean,
@@ -777,13 +730,14 @@ private fun SettingSwitchRow(
 }
 
 @Composable
-private fun SettingClickableRow(
+fun SettingClickableRow(
     title: String,
     subtitle: String? = null,
     value: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    icon: ImageVector? = null
+    icon: ImageVector? = null,
+    trailing: (@Composable () -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -819,6 +773,12 @@ private fun SettingClickableRow(
                 )
             }
         }
+        if (trailing != null) {
+            trailing()
+            androidx.compose.foundation.layout.Spacer(
+                Modifier.padding(end = 4.dp)
+            )
+        }
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
@@ -829,7 +789,7 @@ private fun SettingClickableRow(
 }
 
 @Composable
-private fun SettingInfoRow(title: String, value: String) {
+fun SettingInfoRow(title: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -839,264 +799,6 @@ private fun SettingInfoRow(title: String, value: String) {
         Text(title, modifier = Modifier.weight(1f))
         Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-@Composable
-private fun CurrencyTaxEditor(
-    currency: String,
-    taxPercent: String,
-    onCurrencyChange: (String) -> Unit,
-    onTaxChange: (String) -> Unit
-) {
-    var currencyText by remember(currency) { mutableStateOf(currency) }
-    var taxText by remember(taxPercent) { mutableStateOf(taxPercent) }
-
-    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-        OutlinedTextField(
-            value = currencyText,
-            onValueChange = {
-                currencyText = it
-                if (it.length <= 4) onCurrencyChange(it)
-            },
-            label = { Text(stringResource(R.string.currency_symbol)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = taxText,
-            onValueChange = {
-                taxText = it.filter { c -> c.isDigit() || c == '.' }
-                onTaxChange(taxText)
-            },
-            label = { Text(stringResource(R.string.tax_percent)) },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp)
-        )
-    }
-}
-
-@Composable
-private fun PermissionsCard() {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    var exactGranted by remember {
-        mutableStateOf(AlarmScheduler.canScheduleExactAlarms(context))
-    }
-    var notifGranted by remember {
-        mutableStateOf(NotificationHelper.notificationsGranted(context))
-    }
-    var batteryOptimized by remember {
-        mutableStateOf(isBatteryOptimized(context))
-    }
-    var installGranted by remember {
-        mutableStateOf(UpdateChecker.canInstallPackages(context))
-    }
-    var showBatteryHint by remember { mutableStateOf(false) }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                exactGranted = AlarmScheduler.canScheduleExactAlarms(context)
-                notifGranted = NotificationHelper.notificationsGranted(context)
-                batteryOptimized = isBatteryOptimized(context)
-                installGranted = UpdateChecker.canInstallPackages(context)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    val notifPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted -> notifGranted = granted }
-
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(8.dp)) {
-            PermissionRow(
-                title = stringResource(R.string.perm_exact_alarms),
-                subtitle = stringResource(R.string.perm_exact_alarms_sub),
-                granted = exactGranted,
-                onAllow = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        try {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                                    Uri.parse("package:${context.packageName}")
-                                )
-                            )
-                        } catch (e: android.content.ActivityNotFoundException) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:${context.packageName}")
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-            )
-            PermissionRow(
-                title = stringResource(R.string.perm_battery_optimization),
-                subtitle = stringResource(R.string.perm_battery_optimization_sub),
-                granted = !batteryOptimized,
-                grantedLabel = stringResource(R.string.perm_battery_disabled),
-                allowLabel = stringResource(R.string.perm_battery_disable),
-                tonalAction = true,
-                onAllow = {
-                    // Прямой системный диалог (разрешение есть в манифесте).
-                    // Если прошивка его не поддерживает — подсказывающий диалог.
-                    try {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                Uri.parse("package:${context.packageName}")
-                            )
-                        )
-                    } catch (e: android.content.ActivityNotFoundException) {
-                        showBatteryHint = true
-                    }
-                }
-            )
-            PermissionRow(
-                title = stringResource(R.string.perm_notifications),
-                subtitle = stringResource(R.string.perm_notifications_sub),
-                granted = notifGranted,
-                onAllow = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APP_NOTIFICATION_SETTINGS,
-                                Uri.parse("package:${context.packageName}")
-                            )
-                        )
-                    }
-                }
-            )
-            PermissionRow(
-                title = stringResource(R.string.perm_install_updates),
-                subtitle = stringResource(R.string.perm_install_updates_sub),
-                granted = installGranted,
-                onAllow = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        try {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:${context.packageName}")
-                                )
-                            )
-                        } catch (e: android.content.ActivityNotFoundException) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:${context.packageName}")
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-            )
-        }
-    }
-
-    // Подсказка, если прямой диалог оптимизации батареи недоступен
-    if (showBatteryHint) {
-        AlertDialog(
-            onDismissRequest = { showBatteryHint = false },
-            title = { Text(stringResource(R.string.perm_battery_optimization)) },
-            text = { Text(stringResource(R.string.perm_battery_hint)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showBatteryHint = false
-                    // Сначала страница нашего приложения, затем общий список
-                    try {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.parse("package:${context.packageName}")
-                            )
-                        )
-                    } catch (e: android.content.ActivityNotFoundException) {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                            )
-                        }
-                    }
-                }) {
-                    Text(stringResource(R.string.perm_battery_go_settings))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBatteryHint = false }) {
-                    Text(stringResource(R.string.import_cancel))
-                }
-            }
-        )
-    }
-}
-
-@Composable
-private fun PermissionRow(
-    title: String,
-    subtitle: String? = null,
-    granted: Boolean,
-    onAllow: () -> Unit,
-    grantedLabel: String? = null,
-    allowLabel: String? = null,
-    tonalAction: Boolean = false
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text(
-                text = if (granted) grantedLabel ?: stringResource(R.string.perm_granted)
-                else stringResource(R.string.perm_not_granted),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (granted) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.error
-            )
-        }
-        if (!granted) {
-            if (tonalAction) {
-                FilledTonalButton(onClick = onAllow) {
-                    Text(allowLabel ?: stringResource(R.string.perm_allow))
-                }
-            } else {
-                TextButton(onClick = onAllow) {
-                    Text(allowLabel ?: stringResource(R.string.perm_allow))
-                }
-            }
-        }
-    }
-}
-
-/** true — система может убивать приложение (оптимизация батареи ВКЛЮЧЕНА). */
-private fun isBatteryOptimized(context: Context): Boolean {
-    val pm = context.getSystemService(PowerManager::class.java) ?: return false
-    return !pm.isIgnoringBatteryOptimizations(context.packageName)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

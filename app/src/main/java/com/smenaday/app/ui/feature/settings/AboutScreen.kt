@@ -228,6 +228,12 @@ fun AboutContent() {
                             }
                         }
                     }
+                    Text(
+                        text = stringResource(R.string.update_play_protect_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
                 }
             }
         }

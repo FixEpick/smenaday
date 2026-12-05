@@ -131,7 +131,10 @@ object ProfileTransfer {
                             taxDisplayMode = it.taxDisplayMode,
                             hourPrecision = it.hourPrecision,
                             nightIntervalStart = it.nightIntervalStart,
-                            nightIntervalEnd = it.nightIntervalEnd
+                            nightIntervalEnd = it.nightIntervalEnd,
+                            payMode = it.payMode,
+                            monthlySalary = it.monthlySalary,
+                            salaryShiftTypeIds = it.salaryShiftTypeIds
                         )
                     },
                     pattern = db.shiftPatternDao().getByProfileId(pid).first()?.let {
@@ -246,7 +249,10 @@ object ProfileTransfer {
                                 taxDisplayMode = s.taxDisplayMode,
                                 hourPrecision = s.hourPrecision,
                                 nightIntervalStart = s.nightIntervalStart,
-                                nightIntervalEnd = s.nightIntervalEnd
+                                nightIntervalEnd = s.nightIntervalEnd,
+                                payMode = s.payMode,
+                                monthlySalary = s.monthlySalary,
+                                salaryShiftTypeIds = s.salaryShiftTypeIds
                             )
                         )
                     }
@@ -408,13 +414,20 @@ object ProfileTransfer {
                 deviceId = profile.deviceId
             ),
             settings = settings?.let {
+                val idToCategory = types.associate { t -> t.id to t.category }
+                val cats = it.salaryShiftTypeIds.split(',')
+                    .mapNotNull { id -> id.trim().toLongOrNull()?.let(idToCategory::get) }
+                    .distinct()
                 SettingsDto(
                     currencySymbol = it.currencySymbol,
                     taxPercent = it.taxPercent,
                     taxDisplayMode = it.taxDisplayMode,
                     hourPrecision = it.hourPrecision,
                     nightIntervalStart = it.nightIntervalStart,
-                    nightIntervalEnd = it.nightIntervalEnd
+                    nightIntervalEnd = it.nightIntervalEnd,
+                    payMode = it.payMode,
+                    monthlySalary = it.monthlySalary,
+                    salaryShiftCategories = cats
                 )
             },
             pattern = pattern?.let {
@@ -475,19 +488,6 @@ object ProfileTransfer {
         )
         val pid = keepId ?: profileId
 
-        t.settings?.let { s ->
-            db.profileSettingsDao().insert(
-                ProfileSettingsEntity(
-                    profileId = pid,
-                    currencySymbol = s.currencySymbol,
-                    taxPercent = s.taxPercent,
-                    taxDisplayMode = s.taxDisplayMode,
-                    hourPrecision = s.hourPrecision,
-                    nightIntervalStart = s.nightIntervalStart,
-                    nightIntervalEnd = s.nightIntervalEnd
-                )
-            )
-        }
         t.pattern?.let { p ->
             db.shiftPatternDao().insert(
                 ShiftPatternEntity(
@@ -530,6 +530,28 @@ object ProfileTransfer {
                     customStartTime = o.customStartTime,
                     customEndTime = o.customEndTime,
                     manualAlarmTime = o.manualAlarmTime
+                )
+            )
+        }
+
+        // Настройки — после типов смен: salaryShiftTypeIds восстанавливаем по категориям
+        t.settings?.let { s ->
+            val newIds = s.salaryShiftCategories.mapNotNull { cat ->
+                val idx = t.shiftTypes.indexOfFirst { it.category == cat }
+                if (idx >= 0) newTypeIds.getOrNull(idx) else null
+            }.joinToString(",") { it.toString() }
+            db.profileSettingsDao().insert(
+                ProfileSettingsEntity(
+                    profileId = pid,
+                    currencySymbol = s.currencySymbol,
+                    taxPercent = s.taxPercent,
+                    taxDisplayMode = s.taxDisplayMode,
+                    hourPrecision = s.hourPrecision,
+                    nightIntervalStart = s.nightIntervalStart,
+                    nightIntervalEnd = s.nightIntervalEnd,
+                    payMode = s.payMode,
+                    monthlySalary = s.monthlySalary,
+                    salaryShiftTypeIds = newIds
                 )
             )
         }

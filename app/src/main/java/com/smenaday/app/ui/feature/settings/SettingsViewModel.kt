@@ -27,13 +27,17 @@ import com.smenaday.app.core.export.ImportResult
 import com.smenaday.app.core.export.ProfileTransfer
 import com.smenaday.app.core.model.domain.DayOverride
 import com.smenaday.app.core.model.domain.Profile
+import com.smenaday.app.core.model.domain.ProfileSettings
 import com.smenaday.app.core.model.domain.ShiftPattern
 import com.smenaday.app.core.model.domain.ShiftType
 import com.smenaday.app.core.updater.UpdateCheckResult
 import com.smenaday.app.core.updater.UpdateChecker
 import com.smenaday.app.core.updater.UpdateInfo
 import com.smenaday.app.core.domain.ShiftCalculator
+import com.smenaday.app.core.model.PayMode
 import com.smenaday.app.core.model.ShiftCategory
+import com.smenaday.app.core.domain.StatsCalculator
+import com.smenaday.app.core.domain.StatsPeriod
 import com.smenaday.app.core.reminder.ReminderScheduler
 import com.smenaday.app.widget.WidgetScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +62,9 @@ data class SettingsUiState(
     val profileName: String = "",
     val currencySymbol: String = "₽",
     val taxPercent: String = "13",
+    val payMode: PayMode = PayMode.BY_SHIFT,
+    val monthlySalary: String = "",
+    val salaryShiftTypeIds: Set<Long> = emptySet(),
     val versionName: String = BuildConfig.VERSION_NAME,
     val shiftTypes: List<ShiftTypeEntity> = emptyList(),
     val cycleDays: List<ShiftCategory> = emptyList(),
@@ -105,6 +112,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             profileName = profile?.name ?: "",
             currencySymbol = settings?.currencySymbol ?: "₽",
             taxPercent = settings?.taxPercent?.toInt()?.toString() ?: "13",
+            payMode = settings?.payMode ?: PayMode.BY_SHIFT,
+            monthlySalary = settings?.monthlySalary?.let {
+                if (it > 0) it.toLong().toString() else ""
+            } ?: "",
+            salaryShiftTypeIds = settings?.salaryShiftTypeIds
+                ?.split(',')
+                ?.mapNotNull { it.trim().toLongOrNull() }
+                ?.toSet() ?: emptySet(),
             versionName = BuildConfig.VERSION_NAME,
             shiftTypes = types,
             cycleDays = pattern?.let { ShiftCalculator.parseSequence(it.sequence) }.orEmpty(),
@@ -328,6 +343,63 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             val value = percent.toDoubleOrNull() ?: return@launch
             db.profileSettingsDao().update(settings.copy(taxPercent = value.coerceIn(0.0, 100.0)))
         }
+    }
+
+    fun updatePayMode(mode: PayMode) {
+        viewModelScope.launch {
+            val settings = settingsFlow.first() ?: return@launch
+            db.profileSettingsDao().update(settings.copy(payMode = mode))
+        }
+    }
+
+    fun updateMonthlySalary(text: String) {
+        viewModelScope.launch {
+            val settings = settingsFlow.first() ?: return@launch
+            val value = text.filter { it.isDigit() }.toDoubleOrNull() ?: 0.0
+            db.profileSettingsDao().update(settings.copy(monthlySalary = value.coerceAtLeast(0.0)))
+        }
+    }
+
+    fun updateSalaryShiftTypeIds(ids: Set<Long>) {
+        viewModelScope.launch {
+            val settings = settingsFlow.first() ?: return@launch
+            db.profileSettingsDao().update(
+                settings.copy(salaryShiftTypeIds = ids.joinToString(","))
+            )
+        }
+    }
+
+    /** Превью оклада: число смен и цена одной смены в текущем месяце. */
+    data class SalaryPreview(val shifts: Int, val costPerShift: Double, val salary: Double)
+
+    suspend fun salaryPreview(): SalaryPreview? {
+        val profileEntity = profileFlow.first() ?: return null
+        val patternEntity = patternFlow.first() ?: return null
+        val settingsEntity = settingsFlow.first() ?: return null
+        val types = shiftTypesFlow.first().map { it.toDomain() }
+        val ovs = db.dayOverrideDao()
+            .getOverridesForMonth(profileEntity.id, 0L, Long.MAX_VALUE).first()
+            .map { it.toDomain() }
+        val p = profileEntity.toDomain()
+        val s = ProfileSettings(
+            currencySymbol = settingsEntity.currencySymbol,
+            taxPercent = settingsEntity.taxPercent,
+            taxDisplayMode = settingsEntity.taxDisplayMode,
+            hourPrecision = settingsEntity.hourPrecision,
+            nightIntervalStart = settingsEntity.nightIntervalStart,
+            nightIntervalEnd = settingsEntity.nightIntervalEnd,
+            payMode = settingsEntity.payMode,
+            monthlySalary = settingsEntity.monthlySalary,
+            salaryShiftTypeIds = settingsEntity.salaryShiftTypeIds
+        )
+        val ym = YearMonth.now()
+        val period = StatsPeriod(ym.atDay(1), ym.plusMonths(1).atDay(1))
+        val cost = StatsCalculator.fixedSalaryShiftCost(
+            period, p, types, patternEntity.toDomain(), ovs, s
+        )
+        // N = salary / cost (cost = salary / N)
+        val n = if (cost > 0) (s.monthlySalary / cost).toInt() else 0
+        return SalaryPreview(n, cost, s.monthlySalary)
     }
 
     fun updateShiftType(updated: ShiftTypeEntity) {

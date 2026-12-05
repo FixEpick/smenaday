@@ -11,12 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,7 +35,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.smenaday.app.R
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
-import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.ui.util.categoryLabel
 import java.util.Locale
@@ -119,11 +117,16 @@ private fun ShiftTypeRow(type: ShiftTypeEntity, onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Icon(
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp)
+            )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditShiftTypeDialog(
     type: ShiftTypeEntity,
@@ -135,10 +138,7 @@ private fun EditShiftTypeDialog(
     var color by remember { mutableStateOf(parseColor(type.color) ?: Color.Gray) }
     var startTime by remember { mutableStateOf(type.defaultStartTime ?: "") }
     var endTime by remember { mutableStateOf(type.defaultEndTime ?: "") }
-    var payMethod by remember { mutableStateOf(type.payMethod) }
-    var payAmount by remember { mutableStateOf(type.payAmount?.toString() ?: "") }
     var alarmMinutes by remember { mutableStateOf(type.alarmMinutesBefore.toString()) }
-    var payMenuExpanded by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -195,47 +195,6 @@ private fun EditShiftTypeDialog(
                     )
                 }
 
-                // Способ оплаты
-                ExposedDropdownMenuBox(
-                    expanded = payMenuExpanded,
-                    onExpandedChange = { payMenuExpanded = it }
-                ) {
-                    OutlinedTextField(
-                        value = payMethodLabel(payMethod),
-                        // payMethodLabel — @Composable ниже
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(stringResource(R.string.pay_method)) },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(payMenuExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor()
-                    )
-                    ExposedDropdownMenu(
-                        expanded = payMenuExpanded,
-                        onDismissRequest = { payMenuExpanded = false }
-                    ) {
-                        PayMethod.entries.forEach { method ->
-                            DropdownMenuItem(
-                                text = { Text(payMethodLabel(method)) }, // composable
-                                onClick = {
-                                    payMethod = method
-                                    payMenuExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = payAmount,
-                    onValueChange = { payAmount = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text(stringResource(R.string.amount)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
                 OutlinedTextField(
                     value = alarmMinutes,
                     onValueChange = { alarmMinutes = it.filter { c -> c.isDigit() } },
@@ -254,8 +213,6 @@ private fun EditShiftTypeDialog(
                         color = "#${color.toHex()}",
                         defaultStartTime = startTime.ifBlank { null },
                         defaultEndTime = endTime.ifBlank { null },
-                        payMethod = payMethod,
-                        payAmount = payAmount.toDoubleOrNull(),
                         alarmMinutesBefore = alarmMinutes.toIntOrNull() ?: type.alarmMinutesBefore
                     )
                 )
@@ -303,10 +260,3 @@ private fun Color.toHex(): String {
     return String.format(Locale.US, "%08X", argb)
 }
 
-@Composable
-private fun payMethodLabel(method: PayMethod): String = when (method) {
-    PayMethod.HOURLY -> stringResource(R.string.pay_hourly)
-    PayMethod.SALARY -> stringResource(R.string.pay_salary)
-    PayMethod.FIXED_PER_SHIFT -> stringResource(R.string.pay_fixed)
-    PayMethod.NONE -> stringResource(R.string.pay_none)
-}

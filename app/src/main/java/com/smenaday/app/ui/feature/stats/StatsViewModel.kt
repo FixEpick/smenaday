@@ -52,7 +52,9 @@ data class CategoryStats(
     val isPaid: Boolean,
     val shifts: Int,
     val hours: Double,
-    val pay: Double
+    val pay: Double,
+    /** Динамическая цена за смену в режиме фиксированного оклада (null — обычный режим). */
+    val payPerShift: Double? = null
 )
 
 /** Столбик гистограммы: месяц, количество смен и доход на руки. */
@@ -183,6 +185,12 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         // Разбивка по категориям: прогоняем калькулятор с одним типом за раз.
         // Показываем только реально используемые оплачиваемые типы смен —
         // выходные/отпуска без оплаты в список не попадают.
+        // В режиме фиксированного оклада цена за смену динамическая (оклад / N).
+        val monthlyFixed = StatsCalculator.isMonthlyFixed(s)
+        val salaryIds = with(StatsCalculator) { s.salaryTypeIdSet() }
+        val shiftCost = if (monthlyFixed) {
+            StatsCalculator.fixedSalaryShiftCost(period, p, shiftTypes, pat, ovs, s)
+        } else 0.0
         val categories = ShiftCategory.entries.mapNotNull { category ->
             val type = shiftTypes.firstOrNull { it.category == category } ?: return@mapNotNull null
             val unpaidOffDay = category !in WORKING_CATEGORIES &&
@@ -194,6 +202,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             if (single.totalShifts == 0 && single.basePay == 0.0 && single.nightPay == 0.0) {
                 null
             } else {
+                val inSalary = monthlyFixed && type.id in salaryIds
                 CategoryStats(
                     category = category,
                     displayName = type.displayName,
@@ -202,7 +211,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                     isPaid = type.isPaid,
                     shifts = single.totalShifts,
                     hours = single.totalHours,
-                    pay = single.basePay + single.nightPay + single.overtimePay
+                    pay = if (inSalary) single.totalShifts * shiftCost
+                    else single.basePay + single.nightPay + single.overtimePay,
+                    payPerShift = if (inSalary) shiftCost else null
                 )
             }
         }
@@ -434,7 +445,10 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         taxDisplayMode = taxDisplayMode,
         hourPrecision = hourPrecision,
         nightIntervalStart = nightIntervalStart,
-        nightIntervalEnd = nightIntervalEnd
+        nightIntervalEnd = nightIntervalEnd,
+        payMode = payMode,
+        monthlySalary = monthlySalary,
+        salaryShiftTypeIds = salaryShiftTypeIds
     )
 
     private fun ShiftPatternEntity.toDomain() = ShiftPattern(

@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.smenaday.app.core.model.HourPrecision
+import com.smenaday.app.core.model.PayMode
 import com.smenaday.app.core.model.TaxDisplayMode
 
 @Entity(
@@ -41,5 +42,11 @@ data class ProfileSettingsEntity(
     val taxDisplayMode: TaxDisplayMode,
     val hourPrecision: HourPrecision,
     val nightIntervalStart: String,
-    val nightIntervalEnd: String
+    val nightIntervalEnd: String,
+    /** Режим расчёта оплаты: по ставкам смен или фиксированный оклад за месяц. */
+    val payMode: PayMode = PayMode.BY_SHIFT,
+    /** Сумма месячного оклада (используется при payMode = MONTHLY_FIXED). */
+    val monthlySalary: Double = 0.0,
+    /** ID типов смен через запятую, входящих в расчёт оклада. */
+    val salaryShiftTypeIds: String = ""
 )

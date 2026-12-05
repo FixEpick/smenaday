@@ -576,6 +576,10 @@ private fun CategoryRow(cat: CategoryStats, currency: String) {
 /** Подпись ставки под названием смены: «1 000 ₽/смена», «150 ₽/ч», «Оклад», «Без оплаты». */
 @Composable
 private fun rateLabel(cat: CategoryStats, currency: String): String {
+    // Динамическая цена за смену в режиме фиксированного оклада
+    cat.payPerShift?.let {
+        return stringResource(R.string.rate_per_shift, formatMoney(it, currency))
+    }
     val amount = cat.payAmount
     return when (cat.payMethod) {
         PayMethod.HOURLY ->

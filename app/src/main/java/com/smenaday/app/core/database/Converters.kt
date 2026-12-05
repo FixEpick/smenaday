@@ -4,6 +4,7 @@ import androidx.room.TypeConverter
 import com.smenaday.app.core.model.HourPrecision
 import com.smenaday.app.core.model.NightBonusType
 import com.smenaday.app.core.model.PayMethod
+import com.smenaday.app.core.model.PayMode
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.TaxDisplayMode
 
@@ -19,6 +20,12 @@ class Converters {
 
     @TypeConverter
     fun toPayMethod(value: String): PayMethod = PayMethod.valueOf(value)
+
+    @TypeConverter
+    fun fromPayMode(value: PayMode): String = value.name
+
+    @TypeConverter
+    fun toPayMode(value: String): PayMode = PayMode.valueOf(value)
 
     @TypeConverter
     fun fromNightBonusType(value: NightBonusType): String = value.name

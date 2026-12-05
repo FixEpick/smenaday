@@ -2,6 +2,7 @@ package com.smenaday.app.core.domain
 
 import com.smenaday.app.core.model.NightBonusType
 import com.smenaday.app.core.model.PayMethod
+import com.smenaday.app.core.model.PayMode
 import com.smenaday.app.core.model.domain.DayOverride
 import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.core.model.domain.ProfileSettings
@@ -67,6 +68,17 @@ object StatsCalculator {
             ?.let(DateTimeConverters::parseTime) ?: DEFAULT_NIGHT_END
         val taxPercent = settings?.taxPercent ?: DEFAULT_TAX_PERCENT
 
+        // Режим фиксированного оклада: стоимость одной смены = оклад / N смен за период
+        val monthlyFixed = settings?.payMode == PayMode.MONTHLY_FIXED &&
+            (settings?.monthlySalary ?: 0.0) > 0.0
+        val salaryTypeIds = settings.salaryTypeIdSet()
+        val fixedShiftCount = if (monthlyFixed) {
+            countFixedShifts(period, profile, shiftTypes, pattern, overrides, salaryTypeIds)
+        } else 0
+        val fixedShiftCost = if (fixedShiftCount > 0) {
+            settings!!.monthlySalary / fixedShiftCount
+        } else 0.0
+
         var totalHours = 0.0
         var totalShifts = 0
         var nightHours = 0.0
@@ -98,20 +110,26 @@ object StatsCalculator {
                     val shiftNightHours = nightOverlapHours(start, end, nightStart, nightEnd)
                     nightHours += shiftNightHours
 
-                    val shiftPay = when (shiftType.payMethod) {
-                        PayMethod.HOURLY -> hours * (shiftType.payAmount ?: 0.0)
-                        PayMethod.FIXED_PER_SHIFT -> shiftType.payAmount ?: 0.0
-                        PayMethod.SALARY -> 0.0
-                        PayMethod.NONE -> 0.0
+                    val shiftPay = when {
+                        monthlyFixed && shiftType.id in salaryTypeIds -> fixedShiftCost
+                        else -> when (shiftType.payMethod) {
+                            PayMethod.HOURLY -> hours * (shiftType.payAmount ?: 0.0)
+                            PayMethod.FIXED_PER_SHIFT -> shiftType.payAmount ?: 0.0
+                            PayMethod.SALARY -> 0.0
+                            PayMethod.NONE -> 0.0
+                        }
                     }
                     basePay += shiftPay
 
-                    if (shiftType.payMethod == PayMethod.SALARY && !salaryAdded) {
+                    // В режиме оклада ночная доплата и переработка не начисляются —
+                    // итог за месяц строго равен monthlySalary.
+                    val skipBonuses = monthlyFixed && shiftType.id in salaryTypeIds
+                    if (!skipBonuses && shiftType.payMethod == PayMethod.SALARY && !salaryAdded) {
                         basePay += shiftType.payAmount ?: 0.0
                         salaryAdded = true
                     }
 
-                    if (shiftNightHours > 0 && shiftType.nightBonusType != NightBonusType.NONE) {
+                    if (!skipBonuses && shiftNightHours > 0 && shiftType.nightBonusType != NightBonusType.NONE) {
                         nightPay += when (shiftType.nightBonusType) {
                             NightBonusType.PERCENT ->
                                 shiftPay * (shiftType.nightBonusValue ?: 0.0) / 100.0
@@ -131,7 +149,7 @@ object StatsCalculator {
         val normHours = periodDays / 7.0 * DEFAULT_WEEKLY_NORM_HOURS
         val overtimeHours = maxOf(0.0, totalHours - normHours)
         val averageRate = if (totalHours > 0) basePay / totalHours else 0.0
-        val overtimePay = overtimeHours * averageRate
+        val overtimePay = if (monthlyFixed) 0.0 else overtimeHours * averageRate
 
         val grossPay = basePay + nightPay + overtimePay
         val tax = grossPay * taxPercent / 100.0
@@ -149,6 +167,64 @@ object StatsCalculator {
             tax = tax,
             netPay = netPay
         )
+    }
+
+    /** ID типов смен, входящих в расчёт месячного оклада (парсинг salaryShiftTypeIds). */
+    fun ProfileSettings?.salaryTypeIdSet(): Set<Long> =
+        this?.salaryShiftTypeIds
+            ?.split(',')
+            ?.mapNotNull { it.trim().toLongOrNull() }
+            ?.toSet() ?: emptySet()
+
+    /** Включён ли режим фиксированного месячного оклада. */
+    fun isMonthlyFixed(settings: ProfileSettings?): Boolean =
+        settings?.payMode == PayMode.MONTHLY_FIXED && (settings?.monthlySalary ?: 0.0) > 0.0
+
+    /**
+     * Динамическая стоимость одной смены в периоде при режиме MONTHLY_FIXED:
+     * monthlySalary / количество рабочих смен типов из salaryShiftTypeIds.
+     * 0.0 — режим выключен или смен нет.
+     */
+    fun fixedSalaryShiftCost(
+        period: StatsPeriod,
+        profile: Profile,
+        shiftTypes: List<ShiftType>,
+        pattern: ShiftPattern,
+        overrides: List<DayOverride>,
+        settings: ProfileSettings?
+    ): Double {
+        if (!isMonthlyFixed(settings)) return 0.0
+        val ids = settings.salaryTypeIdSet()
+        val n = countFixedShifts(period, profile, shiftTypes, pattern, overrides, ids)
+        return if (n > 0) (settings?.monthlySalary ?: 0.0) / n else 0.0
+    }
+
+    /** Количество рабочих смен в периоде, входящих в оклад. */
+    private fun countFixedShifts(
+        period: StatsPeriod,
+        profile: Profile,
+        shiftTypes: List<ShiftType>,
+        pattern: ShiftPattern,
+        overrides: List<DayOverride>,
+        salaryTypeIds: Set<Long>
+    ): Int {
+        if (salaryTypeIds.isEmpty()) return 0
+        var count = 0
+        var date = period.startDate
+        while (date.isBefore(period.endDateExclusive)) {
+            val effective = ShiftCalculator.getEffectiveDay(
+                profileId = profile.id,
+                date = date,
+                pattern = pattern,
+                overrides = overrides,
+                shiftTypes = shiftTypes
+            )
+            if (effective.isWorking && effective.shiftTypeId in salaryTypeIds) {
+                count++
+            }
+            date = date.plusDays(1)
+        }
+        return count
     }
 
     /**

@@ -26,7 +26,25 @@
     <string name="section_shifts">Смены</string>
     <string name="shift_types">Типы смен</string>
     <string name="schedule_settings">Настройки графика</string>
+    <string name="finance_title">Финансы и оплата</string>
+    <string name="finance_sub">Валюта, НДФЛ и режим оплаты</string>
+    <string name="pay_mode_title">Режим расчёта оплаты</string>
+    <string name="pay_mode_by_shift">По ставкам смен</string>
+    <string name="pay_mode_monthly">Оклад за месяц</string>
+    <string name="shift_rates_title">Ставки по сменам</string>
+    <string name="monthly_salary_label">Оклад за месяц</string>
+    <string name="salary_types_label">Смены в расчёте оклада</string>
+    <string name="finance_preview_line">В этом месяце: %1$d смен → стоимость 1 смены: %2$s</string>
+    <string name="finance_preview_hint">Стоимость одной смены пересчитывается автоматически: при большем числе смен — меньше, при меньшем — больше.</string>
     <string name="section_currency_tax">Валюта и налоги</string>
+    <string name="data_title">Данные</string>
+    <string name="data_sub">Бэкапы, QR-код и экспорт</string>
+    <string name="permissions_title">Разрешения</string>
+    <string name="permissions_sub">Будильники, батарея, уведомления</string>
+    <string name="section_system">Данные и система</string>
+    <string name="section_backups">Резервные копии</string>
+    <string name="section_transfer">Перенос и синхронизация</string>
+    <string name="section_export">Экспорт</string>
     <string name="currency_symbol">Символ валюты</string>
     <string name="tax_percent">НДФЛ, %</string>
     <string name="section_about">О приложении</string>
@@ -267,6 +285,7 @@
     <string name="perm_notifications_sub">Уведомления о сменах и напоминаниях</string>
     <string name="perm_install_updates">Установка обновлений</string>
     <string name="perm_install_updates_sub">Разрешить установку скачанных файлов обновления</string>
+    <string name="perm_install_hint_toast">Включите переключатель «Разрешить из этого источника» и вернитесь назад</string>
 
     <!-- Help -->
     <string name="section_help">Помощь</string>
@@ -307,6 +326,7 @@
     <string name="update_install">Установить</string>
     <string name="update_progress_status">%1$d%% · %2$s / %3$s · %4$s/с</string>
     <string name="update_download_failed">Не удалось скачать обновление: %1$s</string>
+    <string name="update_play_protect_hint">Если появится окно Google Play Защиты, нажмите «Проверить» или «Подробнее → Установить без проверки»</string>
     <string name="update_sha256">SHA-256: %1$s</string>
     <string name="share_pdf">Поделиться PDF</string>
     <string name="save_pdf">Сохранить в файл</string>

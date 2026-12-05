@@ -240,7 +240,10 @@ internal object WidgetDataLoader {
         taxDisplayMode = taxDisplayMode,
         hourPrecision = hourPrecision,
         nightIntervalStart = nightIntervalStart,
-        nightIntervalEnd = nightIntervalEnd
+        nightIntervalEnd = nightIntervalEnd,
+        payMode = payMode,
+        monthlySalary = monthlySalary,
+        salaryShiftTypeIds = salaryShiftTypeIds
     )
 
     private fun ShiftPatternEntity.toDomain() = ShiftPattern(
