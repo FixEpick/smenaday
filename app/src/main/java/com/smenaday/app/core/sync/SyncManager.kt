@@ -45,8 +45,12 @@ object SyncManager {
         onSent: () -> Unit
     ): SyncSession? = withContext(Dispatchers.IO) {
         val ip = localIpAddress() ?: return@withContext null
-        val pin = Random.nextInt(1000, 10000).toString()
+        // 6-значный PIN: 4 цифры перебирались по LAN за секунды.
+        val pin = Random.nextInt(100_000, 1_000_000).toString()
         val appContext = context.applicationContext
+        // Защита от перебора PIN: после N неверных попыток сервер гаснет.
+        val attempts = java.util.concurrent.atomic.AtomicInteger(0)
+        val maxAttempts = 20
 
         val server = object : NanoHTTPD(PORT) {
             override fun serve(session: IHTTPSession): Response {
@@ -69,6 +73,14 @@ object SyncManager {
                     onSent()
                     newFixedLengthResponse(Response.Status.OK, "application/json", body)
                 } else {
+                    if (session.method == Method.GET &&
+                        attempts.incrementAndGet() >= maxAttempts
+                    ) {
+                        Thread {
+                            Thread.sleep(500)
+                            runCatching { stop() }
+                        }.start()
+                    }
                     newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "not found")
                 }
             }

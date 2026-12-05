@@ -131,6 +131,17 @@ fun SettingsScreen(
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Строки для toast'ов в колбэках (вне composable-контекста)
+    val strExportSuccess = stringResource(R.string.export_success)
+    val strExportFailed = stringResource(R.string.export_failed)
+    val strQrScanFailed = stringResource(R.string.qr_scan_failed)
+    val strQrScanUnrecognized = stringResource(R.string.qr_scan_unrecognized)
+    val strQrScanBadFormat = stringResource(R.string.qr_scan_bad_format)
+    val strImportSuccess = stringResource(R.string.import_success)
+    val strImportSuccessReplaced = stringResource(R.string.import_success_replaced)
+    val strImportFailedPrefix = stringResource(R.string.import_failed, "")
+    val strRestoreSuccess = stringResource(R.string.restore_success)
+    val strRestoreFailedPrefix = stringResource(R.string.restore_failed, "")
 
     // Экспорт: выбор файла -> пишем JSON
     val exportLauncher = rememberLauncherForActivityResult(
@@ -146,9 +157,7 @@ fun SettingsScreen(
                 }.getOrDefault(false)
                 android.widget.Toast.makeText(
                     context,
-                    context.getString(
-                        if (ok) R.string.export_success else R.string.export_failed
-                    ),
+                    if (ok) strExportSuccess else strExportFailed,
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
@@ -177,7 +186,7 @@ fun SettingsScreen(
         val activity = context as? Activity
         if (activity == null) {
             android.widget.Toast.makeText(
-                context, context.getString(R.string.qr_scan_failed),
+                context, strQrScanFailed,
                 android.widget.Toast.LENGTH_SHORT
             ).show()
         } else {
@@ -187,7 +196,7 @@ fun SettingsScreen(
                     val raw = result.rawValue
                     when {
                         raw == null -> android.widget.Toast.makeText(
-                            context, context.getString(R.string.qr_scan_unrecognized),
+                            context, strQrScanUnrecognized,
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                         raw.startsWith("http://") || raw.startsWith("https://") -> {
@@ -207,7 +216,7 @@ fun SettingsScreen(
                                 viewModel.onImportText(json)
                             } else {
                                 android.widget.Toast.makeText(
-                                    context, context.getString(R.string.qr_scan_bad_format),
+                                    context, strQrScanBadFormat,
                                     android.widget.Toast.LENGTH_LONG
                                 ).show()
                             }
@@ -218,7 +227,7 @@ fun SettingsScreen(
                     val canceled = (e as? ApiException)?.statusCode == CommonStatusCodes.CANCELED
                     if (!canceled) {
                         android.widget.Toast.makeText(
-                            context, context.getString(R.string.qr_scan_unrecognized),
+                            context, strQrScanUnrecognized,
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -240,9 +249,7 @@ fun SettingsScreen(
                 }.getOrDefault(false)
                 android.widget.Toast.makeText(
                     context,
-                    context.getString(
-                        if (ok) R.string.export_success else R.string.export_failed
-                    ),
+                    if (ok) strExportSuccess else strExportFailed,
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
@@ -270,13 +277,9 @@ fun SettingsScreen(
         importEvent?.let { event ->
             val res = event.result
             val msg = when (res) {
-                is ImportResult.Success -> context.getString(
-                    if (res.replaced) R.string.import_success_replaced
-                    else R.string.import_success
-                )
-                is ImportResult.Failure -> context.getString(
-                    R.string.import_failed, res.message
-                )
+                is ImportResult.Success ->
+                    if (res.replaced) strImportSuccessReplaced else strImportSuccess
+                is ImportResult.Failure -> strImportFailedPrefix + res.message
                 is ImportResult.Conflict -> null
             }
             if (msg != null) {
@@ -290,10 +293,8 @@ fun SettingsScreen(
     LaunchedEffect(restoreEvent) {
         restoreEvent?.let { res ->
             val msg = when (res) {
-                is ImportResult.Success -> context.getString(R.string.restore_success)
-                is ImportResult.Failure -> context.getString(
-                    R.string.restore_failed, res.message
-                )
+                is ImportResult.Success -> strRestoreSuccess
+                is ImportResult.Failure -> strRestoreFailedPrefix + res.message
                 is ImportResult.Conflict -> null
             }
             if (msg != null) {
@@ -324,7 +325,7 @@ fun SettingsScreen(
                 navigationIcon = {
                     if (page != SettingsPage.MAIN) {
                         IconButton(onClick = { page = SettingsPage.MAIN }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                         }
                     }
                 }
@@ -1029,6 +1030,7 @@ private fun SchedulePresetCard(
 @Composable
 private fun SyncSendDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val strSyncSent = stringResource(R.string.sync_sent)
     var session by remember { mutableStateOf<SyncSession?>(null) }
     var sent by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -1043,7 +1045,7 @@ private fun SyncSendDialog(onDismiss: () -> Unit) {
     LaunchedEffect(sent) {
         if (sent) {
             android.widget.Toast.makeText(
-                context, context.getString(R.string.sync_sent),
+                context, strSyncSent,
                 android.widget.Toast.LENGTH_LONG
             ).show()
         }
@@ -1060,7 +1062,7 @@ private fun SyncSendDialog(onDismiss: () -> Unit) {
                     if (bitmap != null) {
                         Image(
                             bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "Wi-Fi sync QR",
+                            contentDescription = stringResource(R.string.sync_qr_desc),
                             modifier = Modifier.size(220.dp)
                         )
                     }
@@ -1098,16 +1100,6 @@ private fun SyncSendDialog(onDismiss: () -> Unit) {
                 Text(stringResource(R.string.done))
             }
         }
-    )
-}
-
-@Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary
     )
 }
 

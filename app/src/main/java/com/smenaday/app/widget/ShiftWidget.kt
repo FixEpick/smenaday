@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -699,7 +700,7 @@ class ShiftWidget : GlanceAppWidget() {
         ColorProvider(color.copy(alpha = alpha))
 
     private fun parseHex(hex: String): Color? =
-        runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+        runCatching { Color(hex.toColorInt()) }.getOrNull()
 
 }
 

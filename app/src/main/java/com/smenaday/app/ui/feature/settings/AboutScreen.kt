@@ -1,7 +1,7 @@
 package com.smenaday.app.ui.feature.settings
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -316,7 +316,7 @@ private fun openInstallPermissionSettings(context: android.content.Context) {
         context.startActivity(
             Intent(
                 android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${context.packageName}")
+                "package:${context.packageName}".toUri()
             )
         )
     }

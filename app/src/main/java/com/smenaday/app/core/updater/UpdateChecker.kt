@@ -1,6 +1,7 @@
 package com.smenaday.app.core.updater
 
 import android.content.Context
+import androidx.core.content.edit
 import com.smenaday.app.BuildConfig
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
@@ -70,15 +71,15 @@ object UpdateChecker {
         }
 
         // Кэшируем только успешный ответ — иначе ошибка «отравляет» кэш на 24ч
-        prefs.edit()
-            .putLong(KEY_TIMESTAMP, now)
-            .putString(KEY_VERSION, info.version)
-            .putString(KEY_URL, info.url)
-            .putString(KEY_SHA256, info.sha256)
-            .putString(KEY_APK_URL, info.apkUrl)
-            .putLong(KEY_APK_SIZE, info.apkSizeBytes)
-            .putString(KEY_NOTES, info.releaseNotes)
-            .apply()
+        prefs.edit {
+            putLong(KEY_TIMESTAMP, now)
+            putString(KEY_VERSION, info.version)
+            putString(KEY_URL, info.url)
+            putString(KEY_SHA256, info.sha256)
+            putString(KEY_APK_URL, info.apkUrl)
+            putLong(KEY_APK_SIZE, info.apkSizeBytes)
+            putString(KEY_NOTES, info.releaseNotes)
+        }
 
         return if (isNewer(info.version, BuildConfig.VERSION_NAME)) {
             UpdateCheckResult.Available(info)
@@ -87,16 +88,9 @@ object UpdateChecker {
         }
     }
 
-    /**
-     * Разрешено ли приложению устанавливать APK (Android 8.0+).
-     * На API < 26 установка из неизвестных источников не требует разрешения.
-     */
+    /** Разрешено ли приложению устанавливать APK (Android 8.0+). */
     fun canInstallPackages(context: Context): Boolean {
-        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            context.packageManager.canRequestPackageInstalls()
-        } else {
-            true
-        }
+        return context.packageManager.canRequestPackageInstalls()
     }
 
     /** Кэшированная информация об обновлении (без сети). */

@@ -1,6 +1,7 @@
 package com.smenaday.app.widget
 
 import android.content.Context
+import androidx.core.content.edit
 import com.smenaday.app.core.domain.StatsResult
 import org.json.JSONArray
 import org.json.JSONObject
@@ -90,12 +91,12 @@ internal object WidgetCache {
                     .put("hours", c.hours)
             )
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_TIMESTAMP, System.currentTimeMillis())
-            .putString(KEY_CURRENCY, currency)
-            .putString(KEY_STATS, s.toString())
-            .putString(KEY_CATEGORIES, arr.toString())
-            .apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putLong(KEY_TIMESTAMP, System.currentTimeMillis())
+            putString(KEY_CURRENCY, currency)
+            putString(KEY_STATS, s.toString())
+            putString(KEY_CATEGORIES, arr.toString())
+        }
     }
 
     fun isFresh(cached: CachedStats): Boolean =

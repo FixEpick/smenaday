@@ -76,6 +76,8 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val strExportSuccess = stringResource(R.string.export_success)
+    val strExportFailed = stringResource(R.string.export_failed)
     var pdfExporting by remember { mutableStateOf(false) }
     // Подсказка по плиткам «Ночные»/«Переработка»
     var infoTile by remember { mutableStateOf<String?>(null) }
@@ -104,9 +106,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 }.getOrDefault(false)
                 Toast.makeText(
                     context,
-                    context.getString(
-                        if (ok) R.string.export_success else R.string.export_failed
-                    ),
+                    if (ok) strExportSuccess else strExportFailed,
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -122,7 +122,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { viewModel.previousMonth() }) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Предыдущий месяц")
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.prev_month))
             }
             Text(
                 text = if (state.mode == StatsMode.YEAR) {
@@ -136,7 +136,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             IconButton(onClick = { viewModel.nextMonth() }) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Следующий месяц")
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.next_month))
             }
         }
 
@@ -541,9 +541,9 @@ private fun compactMoney(value: Double, locale: Locale): String {
 private fun StatTile(
     title: String,
     value: String,
+    modifier: Modifier = Modifier,
     highlight: Boolean = false,
-    onClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onClick: (() -> Unit)? = null
 ) {
     Card(
         modifier = modifier.then(

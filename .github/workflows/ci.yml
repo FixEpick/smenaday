@@ -25,6 +25,9 @@ jobs:
       - name: Unit tests + debug build (all flavors)
         run: ./gradlew testStableDebugUnitTest testBetaDebugUnitTest assembleStableDebug assembleBetaDebug --no-daemon
 
+      - name: Lint
+        run: ./gradlew lintStableDebug lintBetaDebug --no-daemon
+
       - name: Upload debug APKs
         if: always()
         uses: actions/upload-artifact@v4

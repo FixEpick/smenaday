@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.core.graphics.toColorInt
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.smenaday.app.R
@@ -246,7 +247,7 @@ private fun ColorDot(color: Color, selected: Boolean, onClick: () -> Unit) {
 
 private fun parseColor(hex: String): Color? {
     return try {
-        Color(android.graphics.Color.parseColor(hex))
+        Color(hex.toColorInt())
     } catch (e: Exception) {
         null
     }

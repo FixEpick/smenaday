@@ -5,7 +5,6 @@
     <string name="tab_calendar">Календарь</string>
     <string name="tab_stats">Статистика</string>
     <string name="tab_settings">Настройки</string>
-    <string name="coming_soon">Скоро</string>
 
     <!-- Settings -->
     <string name="settings_title">Настройки</string>
@@ -48,7 +47,6 @@
     <string name="currency_symbol">Символ валюты</string>
     <string name="tax_percent">НДФЛ, %</string>
     <string name="section_about">О приложении</string>
-    <string name="version">Версия</string>
     <string name="save">Сохранить</string>
     <string name="cancel">Отмена</string>
     <string name="apply">Применить</string>
@@ -84,16 +82,13 @@
     <string name="overtime">Переработка</string>
     <string name="by_shift_type">По типам смен</string>
     <string name="forecast_prefix">Прогноз на</string>
-    <string name="forecast_text">Прогноз на %1$s: ~ %2$d ч, ~ %3$s</string>
     <string name="shifts_by_month">Смены по месяцам</string>
     <string name="earnings_by_month">Заработок по месяцам</string>
     <string name="chart_mode_shifts">Смены</string>
     <string name="chart_mode_money">Деньги</string>
-    <string name="shifts_short">см.</string>
     <string name="hours_short">ч.</string>
     <string name="rate_per_hour">%1$s/ч</string>
     <string name="rate_per_shift">%1$s/смена</string>
-    <string name="rate_per_month">%1$s/мес</string>
     <string name="rate_salary">Оклад</string>
     <string name="no_pay">Без оплаты</string>
     <string name="export_pdf">Сохранить в PDF</string>
@@ -107,16 +102,8 @@
     <string name="next_prefix">Далее</string>
     <string name="next_prefix_dated">Далее (%1$s)</string>
     <string name="today_prefix">Сегодня</string>
-    <string name="shift_time_range">%1$s (%2$s - %3$s)</string>
 
     <!-- Weekdays -->
-    <string name="wd_mon">Пн</string>
-    <string name="wd_tue">Вт</string>
-    <string name="wd_wed">Ср</string>
-    <string name="wd_thu">Чт</string>
-    <string name="wd_fri">Пт</string>
-    <string name="wd_sat">Сб</string>
-    <string name="wd_sun">Вс</string>
 
     <!-- Day bottom sheet -->
     <string name="day_type">Тип дня</string>
@@ -137,6 +124,9 @@
     <string name="note_hint">Текст заметки</string>
     <string name="reset_to_cycle">Сбросить к циклу</string>
     <string name="done">Готово</string>
+    <string name="back">Назад</string>
+    <string name="prev_month">Предыдущий месяц</string>
+    <string name="next_month">Следующий месяц</string>
     <string name="delete_note">Удалить заметку</string>
 
     <!-- Shift categories -->
@@ -151,8 +141,6 @@
     <string name="cat_time_off">Отгул</string>
 
     <!-- Onboarding / cycle builder -->
-    <string name="onboarding_title">SmenaDay</string>
-    <string name="onboarding_subtitle">Настройте свой график смен — приложение построит календарь автоматически.</string>
     <string name="choose_schedule">Выберите график</string>
     <string name="preset_1_3">1/3</string>
     <string name="preset_2_2">2/2</string>
@@ -169,7 +157,6 @@
     <string name="ob_welcome_title">Добро пожаловать в SmenaDay!</string>
     <string name="ob_welcome_sub">Как назвать ваш график? Позже можно добавить ещё графики — например, для близких.</string>
     <string name="ob_name_placeholder">Мой график</string>
-    <string name="ob_default_name">Мой график</string>
     <string name="ob_schedule_sub">Выберите готовый шаблон или соберите свой цикл</string>
     <string name="ob_today_title">Какой сегодня день цикла?</string>
     <string name="ob_today_sub">Укажите, какая смена или выходной выпадает на сегодня</string>
@@ -181,7 +168,6 @@
     <string name="add_day">День</string>
     <string name="remove_day">Убрать день</string>
     <string name="day_n">День %1$d</string>
-    <string name="current_cycle">Текущий цикл</string>
     <string name="section_choose_template">Выберите шаблон</string>
     <string name="section_cycle_setup">Настройка цикла</string>
     <string name="section_today_day">Какой сегодня день?</string>
@@ -194,7 +180,6 @@
     <string name="overrides_kept_hint">Больничные, отпуска и подмены сохранятся — изменится только цикл.</string>
 
     <!-- Alarms & reminders (Phase F) -->
-    <string name="section_permissions">Разрешения</string>
     <string name="perm_exact_alarms">Точные будильники</string>
     <string name="perm_notifications">Уведомления</string>
     <string name="perm_granted">Разрешено</string>
@@ -219,16 +204,12 @@
     <!-- Widget -->
     <string name="widget_today">Сегодня</string>
     <string name="widget_tomorrow">Завтра</string>
-    <string name="widget_next_shift">Следующая смена</string>
     <string name="widget_next">Далее</string>
     <string name="widget_left">осталось %1$s</string>
     <string name="widget_in">через %1$s</string>
     <string name="widget_net_pay">На руки</string>
     <string name="widget_stat_hours">Часов</string>
-    <string name="widget_stat_night">Ночных</string>
-    <string name="widget_stat_overtime">Перераб.</string>
     <string name="widget_hours_unit">ч</string>
-    <string name="widget_shifts_unit">см</string>
     <string name="widget_no_data">Нет данных</string>
     <string name="widget_upcoming">Ближайшие смены</string>
     <string name="widget_desc_small">Смена — компактный (2×1)</string>
@@ -236,7 +217,6 @@
     <string name="widget_desc_large">Смена — большой (4×3)</string>
 
     <!-- Data: export / import / QR -->
-    <string name="section_data">Данные</string>
     <string name="auto_backup_weekly">Автоматический бэкап (раз в неделю)</string>
     <string name="last_backup">Последний бэкап</string>
     <string name="backup_now">Сделать бэкап сейчас</string>
@@ -254,7 +234,6 @@
     <string name="sync_waiting">Ожидание подключения…</string>
     <string name="sync_sent">Профиль отправлен!</string>
     <string name="sync_no_wifi">Не удалось запустить сервер — проверьте Wi-Fi</string>
-    <string name="sync_fetch_failed">Не удалось получить профиль по этой ссылке</string>
     <string name="export_ics">Экспорт в календарь (.ics)</string>
     <string name="shortcut_today">Сегодня</string>
     <string name="shortcut_stats">Статистика</string>
@@ -273,7 +252,6 @@
     <string name="share_qr">Мой QR-код профиля</string>
     <string name="scan_qr">Сканировать QR-код</string>
     <string name="qr_scan_failed">Не удалось открыть сканер QR-кодов</string>
-    <string name="qr_scan_invalid">QR-код не содержит профиль СменаДэй</string>
     <string name="qr_scan_unrecognized">Не удалось распознать код</string>
     <string name="qr_scan_bad_format">Неверный формат QR-кода. Отсканируйте код из SmenaDay</string>
     <string name="sync_connect_failed">Не удалось подключиться. Убедитесь, что оба устройства в одной Wi-Fi сети</string>
@@ -303,6 +281,7 @@
     <string name="backup_now_sub">Создать копию данных прямо сейчас</string>
     <string name="restore_backup_sub">Загрузить данные из файла бэкапа</string>
     <string name="sync_send_sub">Передать график рядом стоящему телефону без интернета</string>
+    <string name="sync_qr_desc">QR-код для Wi-Fi синхронизации профиля</string>
     <string name="export_ics_sub">Добавить смены в Google Календарь</string>
     <string name="perm_exact_alarms_sub">Точное время срабатывания будильника</string>
     <string name="perm_battery_optimization_sub">Чтобы система не усыпляла приложение</string>
@@ -352,13 +331,11 @@
     <!-- Updates -->
     <string name="update_available">Доступно обновление %1$s</string>
     <string name="update_check_error">Не удалось проверить обновления: %1$s</string>
-    <string name="update_download">Скачать</string>
     <string name="update_now">Обновить</string>
     <string name="update_install">Установить</string>
     <string name="update_progress_status">%1$d%% · %2$s / %3$s · %4$s/с</string>
     <string name="update_download_failed">Не удалось скачать обновление: %1$s</string>
     <string name="update_play_protect_hint">Если появится окно Google Play Защиты, нажмите «Проверить» или «Подробнее → Установить без проверки»</string>
-    <string name="update_sha256">SHA-256: %1$s</string>
     <string name="share_pdf">Поделиться PDF</string>
     <string name="save_pdf">Сохранить в файл</string>
     <string name="pdf_generating">Создание PDF…</string>

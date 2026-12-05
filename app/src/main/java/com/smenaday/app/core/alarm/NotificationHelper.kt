@@ -1,12 +1,16 @@
 package com.smenaday.app.core.alarm
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.smenaday.app.MainActivity
 import com.smenaday.app.R
 
@@ -61,7 +65,11 @@ object NotificationHelper {
             .setAutoCancel(true)
             .setContentIntent(openAppIntent(context))
             .build()
-        NotificationManagerCompat.from(context).notify(NOTIF_ID_ALARM, notification)
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIF_ID_ALARM, notification)
+        } catch (e: SecurityException) {
+            // Разрешение отозвано между проверкой и отправкой
+        }
     }
 
     fun showReminder(context: Context, reminderId: Long, message: String) {
@@ -75,11 +83,22 @@ object NotificationHelper {
             .setAutoCancel(true)
             .setContentIntent(openAppIntent(context))
             .build()
-        NotificationManagerCompat.from(context)
-            .notify((NOTIF_ID_REMINDER_BASE + reminderId).toInt(), notification)
+        try {
+            NotificationManagerCompat.from(context)
+                .notify((NOTIF_ID_REMINDER_BASE + reminderId).toInt(), notification)
+        } catch (e: SecurityException) {
+            // Разрешение отозвано между проверкой и отправкой
+        }
     }
 
     fun notificationsGranted(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 }

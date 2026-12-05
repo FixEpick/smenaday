@@ -2,12 +2,12 @@ package com.smenaday.app.ui.feature.settings
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -89,6 +89,7 @@ private fun allPermissionsGranted(context: Context): Boolean =
 private fun PermissionsCard() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val strInstallHint = stringResource(R.string.perm_install_hint_toast)
 
     var exactGranted by remember {
         mutableStateOf(AlarmScheduler.canScheduleExactAlarms(context))
@@ -133,7 +134,7 @@ private fun PermissionsCard() {
                             context.startActivity(
                                 Intent(
                                     Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                                    Uri.parse("package:${context.packageName}")
+                                    "package:${context.packageName}".toUri()
                                 )
                             )
                         } catch (e: android.content.ActivityNotFoundException) {
@@ -141,7 +142,7 @@ private fun PermissionsCard() {
                                 context.startActivity(
                                     Intent(
                                         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:${context.packageName}")
+                                        "package:${context.packageName}".toUri()
                                     )
                                 )
                             }
@@ -163,7 +164,7 @@ private fun PermissionsCard() {
                         context.startActivity(
                             Intent(
                                 Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                Uri.parse("package:${context.packageName}")
+                                "package:${context.packageName}".toUri()
                             )
                         )
                     } catch (e: android.content.ActivityNotFoundException) {
@@ -182,7 +183,7 @@ private fun PermissionsCard() {
                         context.startActivity(
                             Intent(
                                 Settings.ACTION_APP_NOTIFICATION_SETTINGS,
-                                Uri.parse("package:${context.packageName}")
+                                "package:${context.packageName}".toUri()
                             )
                         )
                     }
@@ -193,28 +194,26 @@ private fun PermissionsCard() {
                 subtitle = stringResource(R.string.perm_install_updates_sub),
                 granted = installGranted,
                 onAllow = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        android.widget.Toast.makeText(
-                            context,
-                            context.getString(R.string.perm_install_hint_toast),
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
-                        try {
+                    android.widget.Toast.makeText(
+                        context,
+                        strInstallHint,
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    try {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                "package:${context.packageName}".toUri()
+                            )
+                        )
+                    } catch (e: android.content.ActivityNotFoundException) {
+                        runCatching {
                             context.startActivity(
                                 Intent(
-                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:${context.packageName}")
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    "package:${context.packageName}".toUri()
                                 )
                             )
-                        } catch (e: android.content.ActivityNotFoundException) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:${context.packageName}")
-                                    )
-                                )
-                            }
                         }
                     }
                 }
@@ -236,7 +235,7 @@ private fun PermissionsCard() {
                         context.startActivity(
                             Intent(
                                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.parse("package:${context.packageName}")
+                                "package:${context.packageName}".toUri()
                             )
                         )
                     } catch (e: android.content.ActivityNotFoundException) {

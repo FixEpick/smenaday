@@ -44,9 +44,6 @@ interface NoteDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(note: NoteEntity): Long
 
-    @Update
-    suspend fun update(note: NoteEntity)
-
     @Delete
     suspend fun delete(note: NoteEntity)
 

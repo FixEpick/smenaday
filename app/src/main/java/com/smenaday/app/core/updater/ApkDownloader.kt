@@ -46,9 +46,6 @@ object ApkDownloader {
 
     private var job: Job? = null
 
-    fun apkFile(context: Context): File =
-        File(File(context.cacheDir, DIR), FILE_NAME)
-
     /** Запускает скачивание; повторный вызов отменяет предыдущую загрузку. */
     fun download(context: Context, url: String, expectedSize: Long = 0L) {
         cancel()

@@ -87,19 +87,19 @@ fun MainScreen(
                 NavigationBarItem(
                     selected = selectedTab == TAB_CALENDAR,
                     onClick = { selectedTab = TAB_CALENDAR },
-                    icon = { Icon(Icons.Default.DateRange, contentDescription = "Календарь") },
+                    icon = { Icon(Icons.Default.DateRange, contentDescription = stringResource(R.string.tab_calendar)) },
                     label = { Text(stringResource(R.string.tab_calendar)) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == TAB_STATS,
                     onClick = { selectedTab = TAB_STATS },
-                    icon = { Icon(Icons.Default.List, contentDescription = "Статистика") },
+                    icon = { Icon(Icons.Default.List, contentDescription = stringResource(R.string.tab_stats)) },
                     label = { Text(stringResource(R.string.tab_stats)) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == TAB_SETTINGS,
                     onClick = { selectedTab = TAB_SETTINGS },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = "Настройки") },
+                    icon = { Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.tab_settings)) },
                     label = { Text(stringResource(R.string.tab_settings)) }
                 )
             }
@@ -120,12 +120,5 @@ fun MainScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun StubScreen(title: String) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text("$title — в разработке")
     }
 }

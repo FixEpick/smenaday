@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.core.graphics.toColorInt
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -77,6 +78,7 @@ fun FinanceContent(
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val strSavedToast = stringResource(R.string.saved_toast)
 
     // Зелёная галочка подтверждения (учитывает тёмную тему)
     val checkGreen = if (isSystemInDarkTheme()) {
@@ -227,7 +229,7 @@ fun FinanceContent(
                 )
                 Toast.makeText(
                     context,
-                    context.getString(R.string.saved_toast),
+                    strSavedToast,
                     Toast.LENGTH_SHORT
                 ).show()
                 onSaved()
@@ -707,7 +709,7 @@ private fun payMethodLabel(method: PayMethod): String = when (method) {
 }
 
 private fun parseColorSafe(hex: String): Color =
-    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrElse {
+    runCatching { Color(hex.toColorInt()) }.getOrElse {
         Color.Gray
     }
 

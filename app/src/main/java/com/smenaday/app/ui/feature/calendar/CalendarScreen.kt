@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.core.graphics.toColorInt
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
@@ -523,7 +524,7 @@ private fun shiftValue(eff: EffectiveDay?): String {
 @Composable
 private fun DayCellView(cell: DayCell, onClick: () -> Unit) {
     val categoryColor = cell.colorHex?.let { hex ->
-        runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+        runCatching { Color(hex.toColorInt()) }.getOrNull()
     } ?: cell.effective?.let {
         ShiftColors.forCategory(it.category)
     }
@@ -584,7 +585,7 @@ private fun DayCellView(cell: DayCell, onClick: () -> Unit) {
         // Полоска смены профиля-оверлея внизу ячейки
         cell.overlayColorHex?.let { hex ->
             val overlayColor = runCatching {
-                Color(android.graphics.Color.parseColor(hex))
+                Color(hex.toColorInt())
             }.getOrNull() ?: return@let
             Box(
                 modifier = Modifier

@@ -27,6 +27,7 @@ import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.ui.theme.ShiftColors
 import com.smenaday.app.ui.util.monthTitle
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.toColorInt
 import kotlinx.coroutines.flow.first
 import com.smenaday.app.core.model.domain.DayOverride
 import com.smenaday.app.core.model.domain.Note
@@ -468,21 +469,6 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun onNoteTextChanged(note: Note, text: String) {
-        viewModelScope.launch {
-            val c = cache.value ?: return@launch
-            db.noteDao().update(
-                NoteEntity(
-                    id = note.id,
-                    profileId = c.profile.id,
-                    dateUtc = note.dateUtc,
-                    position = note.position,
-                    text = text
-                )
-            )
-        }
-    }
-
     fun onNoteDeleted(note: Note) {
         viewModelScope.launch {
             val c = cache.value ?: return@launch
@@ -799,7 +785,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
         val pdfDays = cells.map { cell ->
             val colorInt = cell.colorHex?.let {
-                runCatching { android.graphics.Color.parseColor(it) }.getOrNull()
+                runCatching { it.toColorInt() }.getOrNull()
             } ?: cell.effective?.let {
                 ShiftColors.forCategory(it.category).toArgb()
             }
@@ -814,7 +800,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
         val legend = types.map { t ->
             PdfLegendItem(
-                color = runCatching { android.graphics.Color.parseColor(t.color) }
+                color = runCatching { t.color.toColorInt() }
                     .getOrNull() ?: ShiftColors.forCategory(t.category).toArgb(),
                 name = t.displayName.ifBlank { t.category.name }
             )

@@ -18,7 +18,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.smenaday.app.core.export.ProfileTransfer
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.File
 import java.text.SimpleDateFormat
@@ -65,12 +64,6 @@ object BackupManager {
         context.backupDataStore.edit { it[KEY_AUTO] = enabled }
         if (enabled) schedulePeriodic(context) else cancelPeriodic(context)
     }
-
-    suspend fun isAutoEnabled(context: Context): Boolean =
-        context.backupDataStore.data.first()[KEY_AUTO] ?: false
-
-    suspend fun lastBackupAt(context: Context): Long? =
-        context.backupDataStore.data.first()[KEY_LAST]
 
     // ---------- WorkManager ----------
 

@@ -29,6 +29,7 @@ import com.smenaday.app.core.export.PdfLegendItem
 import com.smenaday.app.ui.theme.ShiftColors
 import com.smenaday.app.ui.util.monthTitle
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.toColorInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -362,7 +363,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                     shiftTypes.firstOrNull { t -> t.id == id }?.color
                 }
                 hex?.let { h ->
-                    runCatching { android.graphics.Color.parseColor(h) }.getOrNull()
+                    runCatching { h.toColorInt() }.getOrNull()
                 } ?: ShiftColors.forCategory(it.category).toArgb()
             }
             return PdfDayCell(
@@ -405,7 +406,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         )
         val legend = shiftTypes.map { t ->
             PdfLegendItem(
-                color = runCatching { android.graphics.Color.parseColor(t.color) }
+                color = runCatching { t.color.toColorInt() }
                     .getOrNull() ?: ShiftColors.forCategory(t.category).toArgb(),
                 name = t.displayName.ifBlank { t.category.name }
             )

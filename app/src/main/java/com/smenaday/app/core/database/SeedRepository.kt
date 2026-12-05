@@ -10,7 +10,6 @@ import com.smenaday.app.core.model.NightBonusType
 import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.TaxDisplayMode
-import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 
 /**
@@ -18,9 +17,6 @@ import java.time.LocalDate
  * типы смен и паттерн по выбранному пользователем циклу.
  */
 class SeedRepository(private val db: AppDatabase) {
-
-    suspend fun hasProfile(): Boolean =
-        db.profileDao().getAll().first().isNotEmpty()
 
     /**
      * Сидирование (вызывается только при пустой БД — после онбординга).
