@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.smenaday.app.BuildConfig
 import com.smenaday.app.R
+import com.smenaday.app.core.updater.ApkDownloader
 import com.smenaday.app.core.updater.UpdateCheckResult
 import com.smenaday.app.core.updater.UpdateChecker
 import kotlinx.coroutines.launch
@@ -45,6 +49,19 @@ fun AboutContent() {
     var checked by remember { mutableStateOf(false) }
     var checkResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
     var showPrivacy by remember { mutableStateOf(false) }
+    val downloadState by ApkDownloader.state.collectAsState()
+    var installLaunched by remember { mutableStateOf(false) }
+
+    // Автоматически запускаем системный установщик после скачивания
+    LaunchedEffect(downloadState) {
+        val s = downloadState
+        if (s is ApkDownloader.DownloadState.ReadyToInstall && !installLaunched) {
+            installLaunched = true
+            ApkDownloader.install(context, s.apkFile)
+        } else if (s !is ApkDownloader.DownloadState.ReadyToInstall) {
+            installLaunched = false
+        }
+    }
 
     // Родительский контейнер настроек уже скроллится —
     // собственный verticalScroll здесь даст бесконечную высоту и краш.
@@ -133,27 +150,83 @@ fun AboutContent() {
                 }
                 (checkResult as? UpdateCheckResult.Available)?.let { result ->
                     val info = result.info
-                    Button(
-                        onClick = {
-                            if (UpdateChecker.canInstallPackages(context)) {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(info.url))
+                    when (val ds = downloadState) {
+                        is ApkDownloader.DownloadState.Downloading -> {
+                            Column(modifier = Modifier.padding(top = 8.dp)) {
+                                LinearProgressIndicator(
+                                    progress = { ds.progress },
+                                    modifier = Modifier.fillMaxWidth()
                                 )
-                            } else {
-                                // Нет разрешения на установку APK — ведём в системные настройки
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                            Uri.parse("package:${context.packageName}")
-                                        )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.update_progress_status,
+                                            (ds.progress * 100).toInt(),
+                                            formatBytes(ds.downloadedBytes),
+                                            if (ds.totalBytes > 0) formatBytes(ds.totalBytes) else "—",
+                                            formatBytes(ds.speedBytesPerSec)
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
                                     )
+                                    TextButton(onClick = { ApkDownloader.cancel() }) {
+                                        Text(stringResource(R.string.cancel))
+                                    }
                                 }
                             }
-                        },
-                        modifier = Modifier.padding(top = 8.dp)
-                    ) {
-                        Text(stringResource(R.string.update_download))
+                        }
+                        is ApkDownloader.DownloadState.ReadyToInstall -> {
+                            Button(
+                                onClick = { ApkDownloader.install(context, ds.apkFile) },
+                                modifier = Modifier.padding(top = 8.dp)
+                            ) {
+                                Text(stringResource(R.string.update_install))
+                            }
+                        }
+                        is ApkDownloader.DownloadState.Error -> {
+                            Text(
+                                text = stringResource(R.string.update_download_failed, ds.message),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                            Button(
+                                onClick = {
+                                    if (UpdateChecker.canInstallPackages(context)) {
+                                        ApkDownloader.download(
+                                            context, info.apkUrl, info.apkSizeBytes
+                                        )
+                                    } else {
+                                        openInstallPermissionSettings(context)
+                                    }
+                                },
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                Text(stringResource(R.string.update_now))
+                            }
+                        }
+                        ApkDownloader.DownloadState.Idle -> {
+                            Button(
+                                onClick = {
+                                    if (UpdateChecker.canInstallPackages(context)) {
+                                        ApkDownloader.download(
+                                            context, info.apkUrl, info.apkSizeBytes
+                                        )
+                                    } else {
+                                        openInstallPermissionSettings(context)
+                                    }
+                                },
+                                modifier = Modifier.padding(top = 8.dp)
+                            ) {
+                                Text(stringResource(R.string.update_now))
+                            }
+                        }
                     }
                 }
             }
@@ -210,6 +283,35 @@ fun AboutContent() {
                     Text(stringResource(R.string.import_cancel))
                 }
             }
+        )
+    }
+}
+
+/** Компактный формат размера: Б/КБ/МБ/ГБ или B/KB/MB/GB по локали. */
+private fun formatBytes(bytes: Long): String {
+    if (bytes < 0) return "—"
+    val ru = java.util.Locale.getDefault().language == "ru"
+    val (kbS, mbS, gbS, bS) = if (ru) arrayOf("КБ", "МБ", "ГБ", "Б")
+    else arrayOf("KB", "MB", "GB", "B")
+    val kb = 1024.0
+    val mb = kb * 1024
+    val gb = mb * 1024
+    return when {
+        bytes >= gb -> "%.1f $gbS".format(bytes / gb)
+        bytes >= mb -> "%.1f $mbS".format(bytes / mb)
+        bytes >= kb -> "%.0f $kbS".format(bytes / kb)
+        else -> "$bytes $bS"
+    }
+}
+
+/** Открывает системный экран «Установка из неизвестных источников» для приложения. */
+private fun openInstallPermissionSettings(context: android.content.Context) {
+    runCatching {
+        context.startActivity(
+            Intent(
+                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            )
         )
     }
 }

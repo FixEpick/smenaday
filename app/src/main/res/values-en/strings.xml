@@ -304,6 +304,10 @@
     <string name="update_available">Update %1$s available</string>
     <string name="update_check_error">Couldn\'t check for updates: %1$s</string>
     <string name="update_download">Download</string>
+    <string name="update_now">Update</string>
+    <string name="update_install">Install</string>
+    <string name="update_progress_status">%1$d%% · %2$s / %3$s · %4$s/s</string>
+    <string name="update_download_failed">Couldn\'t download update: %1$s</string>
     <string name="update_sha256">SHA-256: %1$s</string>
     <string name="share_pdf">Share PDF</string>
     <string name="save_pdf">Save to file</string>

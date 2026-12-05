@@ -12,7 +12,10 @@ import java.net.URL
 data class UpdateInfo(
     val version: String,
     val url: String,
-    val sha256: String?
+    val sha256: String?,
+    val apkUrl: String,
+    val apkSizeBytes: Long,
+    val releaseNotes: String?
 )
 
 /** Результат проверки обновлений. */
@@ -36,6 +39,9 @@ object UpdateChecker {
     private const val KEY_VERSION = "version"
     private const val KEY_URL = "url"
     private const val KEY_SHA256 = "sha256"
+    private const val KEY_APK_URL = "apk_url"
+    private const val KEY_APK_SIZE = "apk_size"
+    private const val KEY_NOTES = "notes"
     private const val CACHE_TTL_MS = 24L * 60 * 60 * 1000
 
     /**
@@ -69,6 +75,9 @@ object UpdateChecker {
             .putString(KEY_VERSION, info.version)
             .putString(KEY_URL, info.url)
             .putString(KEY_SHA256, info.sha256)
+            .putString(KEY_APK_URL, info.apkUrl)
+            .putLong(KEY_APK_SIZE, info.apkSizeBytes)
+            .putString(KEY_NOTES, info.releaseNotes)
             .apply()
 
         return if (isNewer(info.version, BuildConfig.VERSION_NAME)) {
@@ -99,7 +108,10 @@ object UpdateChecker {
         return UpdateInfo(
             version = version,
             url = url,
-            sha256 = prefs.getString(KEY_SHA256, null)
+            sha256 = prefs.getString(KEY_SHA256, null),
+            apkUrl = prefs.getString(KEY_APK_URL, null) ?: url,
+            apkSizeBytes = prefs.getLong(KEY_APK_SIZE, 0L),
+            releaseNotes = prefs.getString(KEY_NOTES, null)
         )
     }
 
@@ -126,7 +138,26 @@ object UpdateChecker {
             if (tag.isEmpty() || url.isEmpty()) {
                 throw java.io.IOException("bad release payload")
             }
-            UpdateInfo(version = tag, url = url, sha256 = extractSha256(json))
+            // Ищем первый .apk в assets — прямая ссылка на скачивание
+            var apkUrl = url
+            var apkSize = 0L
+            val assets = json.optJSONArray("assets")
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    val name = asset.optString("name", "")
+                    if (name.endsWith(".apk", ignoreCase = true)) {
+                        apkUrl = asset.optString("browser_download_url", url)
+                        apkSize = asset.optLong("size", 0L)
+                        break
+                    }
+                }
+            }
+            val notes = json.optString("body", "").trim().ifEmpty { null }
+            UpdateInfo(
+                version = tag, url = url, sha256 = extractSha256(json),
+                apkUrl = apkUrl, apkSizeBytes = apkSize, releaseNotes = notes
+            )
         } finally {
             conn.disconnect()
         }
