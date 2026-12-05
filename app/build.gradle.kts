@@ -112,7 +112,7 @@ tasks.withType<KotlinCompile>().configureEach {
     }
 }
 
-detekt {
+extensions.configure<dev.detekt.gradle.extensions.DetektExtension> {
     // Baseline фиксирует текущие замечания; новые — блокируют сборку.
     baseline = file("$projectDir/detekt-baseline.xml")
     buildUponDefaultConfig = true
