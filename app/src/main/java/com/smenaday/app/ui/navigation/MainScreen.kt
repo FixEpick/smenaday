@@ -19,6 +19,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,6 +32,7 @@ import com.smenaday.app.ui.feature.calendar.CalendarScreen
 import com.smenaday.app.ui.feature.calendar.CalendarViewModel
 import com.smenaday.app.ui.feature.onboarding.OnboardingScreen
 import com.smenaday.app.ui.feature.onboarding.OnboardingViewModel
+import com.smenaday.app.ui.feature.settings.SettingsPage
 import com.smenaday.app.ui.feature.settings.SettingsScreen
 import com.smenaday.app.ui.feature.stats.StatsScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -46,9 +49,14 @@ fun MainScreen(
     shortcutTarget: Pair<String, Int>? = null
 ) {
     val hasProfile by onboardingViewModel.hasProfile.collectAsState()
+    // После онбординга — сразу экран «Финансы и оплата»
+    var pendingFinance by remember { mutableStateOf(false) }
 
     if (hasProfile == false) {
-        OnboardingScreen(viewModel = onboardingViewModel)
+        OnboardingScreen(
+            viewModel = onboardingViewModel,
+            onFinished = { pendingFinance = true }
+        )
         return
     }
     if (hasProfile == null) {
@@ -58,7 +66,9 @@ fun MainScreen(
         return
     }
 
-    var selectedTab by rememberSaveable { mutableIntStateOf(TAB_CALENDAR) }
+    var selectedTab by rememberSaveable {
+        mutableIntStateOf(if (pendingFinance) TAB_SETTINGS else TAB_CALENDAR)
+    }
 
     // Ярлыки приложения: переключаем вкладку по SHORTCUT_TARGET (calendar/stats/settings).
     LaunchedEffect(shortcutTarget) {
@@ -100,7 +110,13 @@ fun MainScreen(
                 when (tab) {
                     TAB_CALENDAR -> CalendarScreen(viewModel, openDate = openDate)
                     TAB_STATS -> StatsScreen()
-                    TAB_SETTINGS -> SettingsScreen()
+                    TAB_SETTINGS -> SettingsScreen(
+                        initialPage = if (pendingFinance) SettingsPage.FINANCE else null,
+                        onExit = {
+                            pendingFinance = false
+                            selectedTab = TAB_CALENDAR
+                        }
+                    )
                 }
             }
         }

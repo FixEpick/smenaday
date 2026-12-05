@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -102,17 +104,25 @@ import com.smenaday.app.ui.components.CycleStartPicker
 import com.smenaday.app.ui.components.ScheduleStartSection
 import com.smenaday.app.ui.feature.onboarding.SchedulePreset
 
-private enum class SettingsPage { MAIN, SHIFT_TYPES, SCHEDULE, FINANCE, DATA, PERMISSIONS, HELP, ABOUT }
+enum class SettingsPage { MAIN, SHIFT_TYPES, SCHEDULE, FINANCE, DATA, PERMISSIONS, HELP, ABOUT }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
+fun SettingsScreen(
+    viewModel: SettingsViewModel = viewModel(),
+    /** Стартовая страница (например, FINANCE сразу после онбординга). */
+    initialPage: SettingsPage? = null,
+    /** Выход из настроек целиком (возврат на вкладку календаря). */
+    onExit: (() -> Unit)? = null
+) {
     val state by viewModel.uiState.collectAsState()
     val backupSettings by viewModel.backupSettings.collectAsState()
     val importConflict by viewModel.importConflict.collectAsState()
     val importEvent by viewModel.importEvent.collectAsState()
     val restoreEvent by viewModel.restoreEvent.collectAsState()
-    var page by remember { mutableStateOf(SettingsPage.MAIN) }
+    var page by remember { mutableStateOf(initialPage ?: SettingsPage.MAIN) }
+    // Первичная настройка финансов после онбординга: «Назад»/«Сохранить» → выход в календарь
+    val firstRunFinance = initialPage == SettingsPage.FINANCE && onExit != null
     var showProfileDialog by remember { mutableStateOf(false) }
     var showQrDialog by remember { mutableStateOf(false) }
     var showSyncSendDialog by remember { mutableStateOf(false) }
@@ -359,7 +369,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 SettingsPage.FINANCE -> FinanceContent(
                     state = state,
                     viewModel = viewModel,
-                    onSaved = { page = SettingsPage.MAIN }
+                    onSaved = {
+                        if (firstRunFinance) onExit?.invoke()
+                        else page = SettingsPage.MAIN
+                    }
                 )
                 SettingsPage.DATA -> DataContent(
                     backupSettings = backupSettings,
@@ -824,81 +837,190 @@ private fun ScheduleContent(
     }
     var scheduleStart by remember(startDateUtc) { mutableStateOf(startDateUtc) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // --- Секция 1: шаблон ---
-        SectionHeader(stringResource(R.string.section_choose_template))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // --- Карточка 1: шаблон и цикл ---
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
         ) {
-            SchedulePreset.entries.forEach { preset ->
-                val selected = if (preset == SchedulePreset.CUSTOM) {
-                    isCustom
-                } else {
-                    !isCustom && days == preset.cycle
-                }
-                androidx.compose.material3.FilterChip(
-                    selected = selected,
-                    onClick = {
-                        if (preset == SchedulePreset.CUSTOM) {
-                            isCustom = true
-                        } else {
-                            days = preset.cycle
-                            isCustom = false
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.section_choose_template),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                SchedulePreset.entries.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { preset ->
+                            val selected = if (preset == SchedulePreset.CUSTOM) {
+                                isCustom
+                            } else {
+                                !isCustom && days == preset.cycle
+                            }
+                            SchedulePresetCard(
+                                preset = preset,
+                                selected = selected,
+                                onClick = {
+                                    if (preset == SchedulePreset.CUSTOM) {
+                                        isCustom = true
+                                    } else {
+                                        days = preset.cycle
+                                        isCustom = false
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
+                        if (row.size == 1) Box(modifier = Modifier.weight(1f))
+                    }
+                }
+
+                HorizontalDivider()
+
+                Text(
+                    text = stringResource(R.string.section_cycle_setup),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                CycleBuilder(
+                    days = days,
+                    onDaysChange = {
+                        days = it
+                        isCustom = true
                     },
-                    label = { Text(presetLabel(preset)) }
+                    enabled = isCustom
+                )
+                if (!isCustom) {
+                    Text(
+                        text = stringResource(R.string.custom_cycle_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // --- Карточка 2: с какой даты начать график ---
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.section_schedule_start),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                ScheduleStartSection(
+                    currentStartDateUtc = scheduleStart,
+                    onChange = { scheduleStart = it }
                 )
             }
         }
 
-        // --- Секция 2: настройка цикла ---
-        SectionHeader(stringResource(R.string.section_cycle_setup))
-        CycleBuilder(
-            days = days,
-            onDaysChange = {
-                days = it
-                isCustom = true
-            },
-            enabled = isCustom
-        )
-        if (!isCustom) {
-            Text(
-                text = stringResource(R.string.custom_cycle_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        // --- Карточка 3: какой сегодня день цикла ---
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             )
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.section_today_day),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                CycleStartPicker(
+                    cycle = days,
+                    selectedIndex = startIdx,
+                    onSelect = { startIdx = it },
+                    showLabel = false
+                )
+            }
         }
-
-        // --- Секция 3: с какой даты начать график ---
-        SectionHeader(stringResource(R.string.section_schedule_start))
-        ScheduleStartSection(
-            currentStartDateUtc = scheduleStart,
-            onChange = { scheduleStart = it }
-        )
-
-        // --- Секция 4: какой сегодня день ---
-        SectionHeader(stringResource(R.string.section_today_day))
-        CycleStartPicker(
-            cycle = days,
-            selectedIndex = startIdx,
-            onSelect = { startIdx = it },
-            showLabel = false
-        )
 
         Text(
             text = stringResource(R.string.overrides_kept_hint),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp)
         )
 
-        // --- Секция 5: сохранение ---
+        // --- Сохранение ---
         Button(
             onClick = { onSave(days, startIdx.coerceIn(0, days.size - 1), scheduleStart) },
             enabled = days.isNotEmpty(),
+            shape = RoundedCornerShape(28.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(stringResource(R.string.save))
+        }
+    }
+}
+
+/** Компактная карточка шаблона цикла в едином стиле с онбордингом. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SchedulePresetCard(
+    preset: SchedulePreset,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            contentColor = if (selected) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+        ),
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
+        ),
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = presetLabel(preset),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
         }
     }
 }

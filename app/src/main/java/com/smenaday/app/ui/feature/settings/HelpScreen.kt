@@ -24,6 +24,9 @@ fun HelpContent() {
         HelpCard(R.string.help_alarm_q, R.string.help_alarm_a)
         HelpCard(R.string.help_ics_q, R.string.help_ics_a)
         HelpCard(R.string.help_backup_q, R.string.help_backup_a)
+        HelpCard(R.string.help_salary_q, R.string.help_salary_a)
+        HelpCard(R.string.help_day_q, R.string.help_day_a)
+        HelpCard(R.string.help_family_q, R.string.help_family_a)
     }
 }
 

@@ -41,7 +41,7 @@
     <string name="data_title">Data</string>
     <string name="data_sub">Backups, QR code and export</string>
     <string name="permissions_title">Permissions</string>
-    <string name="permissions_sub">Alarms, battery, notifications</string>
+    <string name="permissions_sub">Alarms, battery, notifications, updates</string>
     <string name="section_system">Data &amp; system</string>
     <string name="section_backups">Backups</string>
     <string name="section_transfer">Transfer &amp; sync</string>
@@ -163,6 +163,22 @@
     <string name="preset_custom">Custom cycle</string>
     <string name="custom_cycle_hint">Tap a day to pick its type. "+" adds a day, "×" removes it.</string>
     <string name="start_button">Get started</string>
+    <string name="ob_privacy_title">Privacy by default</string>
+    <string name="ob_privacy_sub">Your schedule, alarms and salary calculations are stored only on this device. No accounts, servers or tracking.</string>
+    <string name="ob_features_title">Schedule, alarms &amp; income</string>
+    <string name="ob_features_sub">Set up your cycle once — the app colors the calendar, sets alarms before shifts and calculates your salary.</string>
+    <string name="ob_welcome_title">Welcome to SmenaDay!</string>
+    <string name="ob_welcome_sub">What should we call your schedule? You can add more schedules later — e.g. for family.</string>
+    <string name="ob_name_placeholder">My schedule</string>
+    <string name="ob_default_name">My schedule</string>
+    <string name="ob_schedule_sub">Pick a ready-made template or build your own cycle</string>
+    <string name="ob_today_title">Which cycle day is today?</string>
+    <string name="ob_today_sub">Choose which shift or day off falls on today</string>
+    <string name="ob_start_sub">Pick the starting point for filling the calendar</string>
+    <string name="ob_next">Next</string>
+    <string name="ob_back">Back</string>
+    <string name="ob_skip">Skip</string>
+    <string name="ob_pick_date">Pick</string>
     <string name="add_day">Day</string>
     <string name="remove_day">Remove day</string>
     <string name="day_n">Day %1$d</string>
@@ -303,13 +319,19 @@
     <string name="help_widget_q">How to add a widget?</string>
     <string name="help_widget_a">Long-press an empty spot on the home screen → "Widgets" → SmenaDay. Pick a size and drag it to the screen.</string>
     <string name="help_transfer_q">How to share the schedule with family?</string>
-    <string name="help_transfer_a">Settings → "Wi-Fi sync" (phone nearby, no internet) or "My profile QR code" — scan the code on another device.</string>
+    <string name="help_transfer_a">Settings → Data → Wi-Fi sync (phone nearby, no internet) or My profile QR code — scan the code on another device.</string>
     <string name="help_alarm_q">How to keep alarms from being missed?</string>
-    <string name="help_alarm_a">Settings → "Alarms &amp; notifications" → disable battery optimization and allow exact alarms.</string>
+    <string name="help_alarm_a">Settings → Permissions — disable battery optimization and allow exact alarms and notifications.</string>
     <string name="help_ics_q">How to add shifts to the phone calendar?</string>
-    <string name="help_ics_a">Settings → "Export to calendar (.ics)" — save the file and open it in Google Calendar.</string>
+    <string name="help_ics_a">Settings → Data → Export to calendar (.ics) — save the file and open it in Google Calendar.</string>
     <string name="help_backup_q">How to protect your data?</string>
-    <string name="help_backup_a">Enable "Automatic backup" — a copy of your data will be saved to phone storage once a week.</string>
+    <string name="help_backup_a">Settings → Data → Automatic backup — a copy of your data will be saved to phone storage once a week.</string>
+    <string name="help_salary_q">How to set up a monthly salary and extra shifts?</string>
+    <string name="help_salary_a">Settings → Pay &amp; finance — choose "Monthly salary", enter the amount, and select shifts included in the salary. Cost per shift recalculates automatically based on shift count, while extra shifts can be configured below or per day in the calendar.</string>
+    <string name="help_day_q">How to change a single day, extra shift or alarm?</string>
+    <string name="help_day_a">Tap any date in the calendar to override the shift, set a custom alarm time, enter custom pay for that day, or add a note. "Reset to cycle" restores the default schedule.</string>
+    <string name="help_family_q">How to add a schedule for family or colleagues?</string>
+    <string name="help_family_a">Go to "Settings → Data → Scan QR code" (or "Import profile" from a file) and scan the code from a family member\'s or colleague\'s phone. After that, the second profile will appear under the profile icon in the top-right corner of the calendar, where you can switch schedules or display their shifts alongside yours.</string>
 
     <!-- About -->
     <string name="about_title">About</string>

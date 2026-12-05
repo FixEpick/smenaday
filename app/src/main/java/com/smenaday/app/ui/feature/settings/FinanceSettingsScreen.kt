@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,8 +58,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.smenaday.app.R
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
-import com.smenaday.app.core.domain.WORKING_CATEGORIES
 import com.smenaday.app.core.model.PayMethod
+import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.PayMode
 import com.smenaday.app.ui.util.categoryLabel
 import java.util.Locale
@@ -77,6 +78,13 @@ fun FinanceContent(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
+    // Зелёная галочка подтверждения (учитывает тёмную тему)
+    val checkGreen = if (isSystemInDarkTheme()) {
+        Color(0xFF81C784)
+    } else {
+        Color(0xFF2E7D32)
+    }
+
     // Локальное состояние редактирования
     var currencyText by remember(state.currencySymbol) { mutableStateOf(state.currencySymbol) }
     var taxText by remember(state.taxPercent) { mutableStateOf(state.taxPercent) }
@@ -86,17 +94,20 @@ fun FinanceContent(
     // null — пользователь ещё не трогал выбор; иначе явный набор id
     var selectedIds by remember { mutableStateOf<Set<Long>?>(null) }
 
-    // Все типы смен: сначала рабочие со временем, ниже — остальные
-    val eligible = remember(types) { salarySortedTypes(types) }
+    // Кандидаты в оклад — только основные рабочие смены (День/Ночь)
+    val eligibleIds = remember(types) {
+        salarySortedTypes(types).map { it.id }.toSet()
+    }
     // Дефолт в окладе — рабочие смены со временем (как раньше)
     val defaultIds = remember(types) {
         types.filter {
-            it.category in WORKING_CATEGORIES &&
+            it.category in SALARY_CATEGORIES &&
                 it.defaultStartTime != null && it.defaultEndTime != null
         }.map { it.id }.toSet()
     }
-    val effectiveIds = selectedIds
-        ?: state.salaryShiftTypeIds.ifEmpty { defaultIds }
+    // Только актуальные кандидаты в оклад (отсекаем устаревшие id)
+    val effectiveIds = (selectedIds
+        ?: state.salaryShiftTypeIds.ifEmpty { defaultIds }) intersect eligibleIds
 
     fun updateType(updated: ShiftTypeEntity) {
         types = types.map { if (it.id == updated.id) updated else it }
@@ -143,14 +154,34 @@ fun FinanceContent(
                     SegmentedButton(
                         selected = payMode == PayMode.BY_SHIFT,
                         onClick = { payMode = PayMode.BY_SHIFT },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        icon = {
+                            if (payMode == PayMode.BY_SHIFT) {
+                                Icon(
+                                    Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = checkGreen,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     ) {
                         Text(stringResource(R.string.pay_mode_by_shift))
                     }
                     SegmentedButton(
                         selected = payMode == PayMode.MONTHLY_FIXED,
                         onClick = { payMode = PayMode.MONTHLY_FIXED },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        icon = {
+                            if (payMode == PayMode.MONTHLY_FIXED) {
+                                Icon(
+                                    Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = checkGreen,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     ) {
                         Text(stringResource(R.string.pay_mode_monthly))
                     }
@@ -210,14 +241,17 @@ fun FinanceContent(
     }
 }
 
-/** Все типы смен для выбора в оклад: рабочие со временем — первыми. */
+/** Категории, участвующие в расчёте оклада: только День и Ночь. */
+private val SALARY_CATEGORIES = setOf(ShiftCategory.DAY, ShiftCategory.NIGHT)
+
+/** Смены для выбора в оклад: рабочие (День/Ночь) со временем — первыми. */
 private fun salarySortedTypes(types: List<ShiftTypeEntity>): List<ShiftTypeEntity> =
-    types.sortedWith(
-        compareByDescending<ShiftTypeEntity> {
-            it.category in WORKING_CATEGORIES &&
+    types.filter { it.category in SALARY_CATEGORIES }
+        .sortedWith(
+            compareByDescending<ShiftTypeEntity> {
                 it.defaultStartTime != null && it.defaultEndTime != null
-        }
-    )
+            }
+        )
 
 // ---------- Вариант А: ставки по сменам ----------
 
@@ -377,6 +411,7 @@ private fun MonthlySalaryEditor(
     viewModel: SettingsViewModel
 ) {
     val eligible = remember(shiftTypes) { salarySortedTypes(shiftTypes) }
+    val eligibleIds = remember(eligible) { eligible.map { it.id }.toSet() }
 
     // Превью: N смен и цена одной в текущем месяце (по несохранённым значениям)
     var preview by remember { mutableStateOf<SettingsViewModel.SalaryPreview?>(null) }
@@ -387,8 +422,12 @@ private fun MonthlySalaryEditor(
         )
     }
 
-    // Все смены вне оклада — настраиваемая оплата «сверх оклада»
-    val extraTypes = shiftTypes.filter { it.id !in selectedIds }
+    // Смены «сверх оклада»: подработка, снятые с оклада рабочие,
+    // оплачиваемые нерабочие дни — но строго без «Выходного» (OFF)
+    val extraTypes = shiftTypes.filter { type ->
+        type.category != ShiftCategory.OFF &&
+            (type.id !in eligibleIds || type.id !in selectedIds)
+    }
     var editingExtra by remember { mutableStateOf<ShiftTypeEntity?>(null) }
 
     Column(modifier = Modifier.padding(top = 8.dp)) {
@@ -540,9 +579,14 @@ private fun MonthlySalaryEditor(
 
 // ---------- Общее ----------
 
-/** Галочка применения: серая — значение зафиксировано, яркая — есть правки. */
+/** Галочка применения: серая — есть неприменённые правки, зелёная — значение принято. */
 @Composable
 private fun ApplyCheckIcon(dirty: Boolean, onApply: () -> Unit) {
+    val appliedGreen = if (isSystemInDarkTheme()) {
+        Color(0xFF81C784)
+    } else {
+        Color(0xFF2E7D32)
+    }
     IconButton(onClick = onApply) {
         Icon(
             Icons.Default.Check,
@@ -550,9 +594,9 @@ private fun ApplyCheckIcon(dirty: Boolean, onApply: () -> Unit) {
                 if (dirty) R.string.apply else R.string.applied
             ),
             tint = if (dirty) {
-                MaterialTheme.colorScheme.primary
-            } else {
                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            } else {
+                appliedGreen
             }
         )
     }

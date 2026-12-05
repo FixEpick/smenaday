@@ -40,7 +40,7 @@
     <string name="data_title">Данные</string>
     <string name="data_sub">Бэкапы, QR-код и экспорт</string>
     <string name="permissions_title">Разрешения</string>
-    <string name="permissions_sub">Будильники, батарея, уведомления</string>
+    <string name="permissions_sub">Будильники, батарея, уведомления, обновления</string>
     <string name="section_system">Данные и система</string>
     <string name="section_backups">Резервные копии</string>
     <string name="section_transfer">Перенос и синхронизация</string>
@@ -162,6 +162,22 @@
     <string name="preset_custom">Свой цикл</string>
     <string name="custom_cycle_hint">Нажмите на день, чтобы выбрать тип. «+» — добавить день, «×» — убрать.</string>
     <string name="start_button">Начать</string>
+    <string name="ob_privacy_title">Приватность по умолчанию</string>
+    <string name="ob_privacy_sub">Ваш график, будильники и расчёты зарплаты хранятся только на устройстве. Без аккаунтов, серверов и слежки.</string>
+    <string name="ob_features_title">График, будильники и доход</string>
+    <string name="ob_features_sub">Настройте цикл один раз — приложение само раскрасит календарь, поставит будильники перед сменами и посчитает зарплату.</string>
+    <string name="ob_welcome_title">Добро пожаловать в SmenaDay!</string>
+    <string name="ob_welcome_sub">Как назвать ваш график? Позже можно добавить ещё графики — например, для близких.</string>
+    <string name="ob_name_placeholder">Мой график</string>
+    <string name="ob_default_name">Мой график</string>
+    <string name="ob_schedule_sub">Выберите готовый шаблон или соберите свой цикл</string>
+    <string name="ob_today_title">Какой сегодня день цикла?</string>
+    <string name="ob_today_sub">Укажите, какая смена или выходной выпадает на сегодня</string>
+    <string name="ob_start_sub">Выберите точку отсчёта для заполнения календаря</string>
+    <string name="ob_next">Далее</string>
+    <string name="ob_back">Назад</string>
+    <string name="ob_skip">Пропустить</string>
+    <string name="ob_pick_date">Выбрать</string>
     <string name="add_day">День</string>
     <string name="remove_day">Убрать день</string>
     <string name="day_n">День %1$d</string>
@@ -303,13 +319,19 @@
     <string name="help_widget_q">Как добавить виджет?</string>
     <string name="help_widget_a">Зажмите пустое место на рабочем столе → «Виджеты» → SmenaDay. Выберите размер и перетащите виджет на экран.</string>
     <string name="help_transfer_q">Как передать график семье?</string>
-    <string name="help_transfer_a">Настройки → «Синхронизация по Wi-Fi» (телефон рядом, без интернета) или «Мой QR-код профиля» — отсканируйте код на другом устройстве.</string>
+    <string name="help_transfer_a">Настройки → Данные → Синхронизация по Wi-Fi (телефон рядом, без интернета) или Мой QR-код профиля — отсканируйте код на другом устройстве.</string>
     <string name="help_alarm_q">Как сделать, чтобы будильник не пропускался?</string>
-    <string name="help_alarm_a">Настройки → «Будильники и уведомления» → отключите оптимизацию батареи и разрешите точные будильники.</string>
+    <string name="help_alarm_a">Настройки → Разрешения — отключите оптимизацию батареи и разрешите точные будильники и уведомления.</string>
     <string name="help_ics_q">Как добавить смены в календарь телефона?</string>
-    <string name="help_ics_a">Настройки → «Экспорт в календарь (.ics)» — сохраните файл и откройте его в Google Календаре.</string>
+    <string name="help_ics_a">Настройки → Данные → Экспорт в календарь (.ics) — сохраните файл и откройте его в Google Календаре.</string>
     <string name="help_backup_q">Как защитить данные?</string>
-    <string name="help_backup_a">Включите «Автоматический бэкап» — копия данных будет сохраняться раз в неделю в память телефона.</string>
+    <string name="help_backup_a">Настройки → Данные → Автоматический бэкап — копия данных будет сохраняться раз в неделю в память телефона.</string>
+    <string name="help_salary_q">Как настроить оклад за месяц и подработки?</string>
+    <string name="help_salary_a">Настройки → Финансы и оплата — выберите режим «Оклад за месяц», укажите сумму и отметьте смены, входящие в оклад. Стоимость одной смены пересчитается автоматически от их числа в месяце, а оплату подработок можно задать отдельно ниже или в календаре.</string>
+    <string name="help_day_q">Как изменить один день, подработку или будильник?</string>
+    <string name="help_day_a">Нажмите на любую дату в календаре, чтобы заменить смену, поставить своё время будильника, указать оплату за конкретный день или добавить заметку. Кнопка «Сбросить к циклу» вернёт день к базовому графику.</string>
+    <string name="help_family_q">Как добавить график семьи или коллеги?</string>
+    <string name="help_family_a">Откройте «Настройки → Данные → Сканировать QR-код» (или «Импортировать профиль» из файла) и отсканируйте код с телефона близкого или коллеги. После этого второй профиль появится в меню по нажатию на иконку профиля в правом верхнем углу календаря — там можно переключаться между графиками или включить отображение чужих смен рядом со своими.</string>
 
     <!-- About -->
     <string name="about_title">О приложении</string>

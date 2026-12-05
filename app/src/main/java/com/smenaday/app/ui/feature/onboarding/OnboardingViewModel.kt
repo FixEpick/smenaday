@@ -3,9 +3,17 @@ package com.smenaday.app.ui.feature.onboarding
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.smenaday.app.R
 import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.database.SeedRepository
+import com.smenaday.app.core.datastore.AppLanguage
+import com.smenaday.app.core.datastore.LocaleReloader
+import com.smenaday.app.core.datastore.ThemeMode
+import com.smenaday.app.core.datastore.UiSettings
+import com.smenaday.app.core.datastore.UiSettingsRepository
 import com.smenaday.app.core.model.ShiftCategory
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +58,11 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
 
     private val db = AppDatabase.getInstance(application)
     private val seedRepository = SeedRepository(db)
+    private val uiSettingsRepository = UiSettingsRepository(application)
+
+    /** Настройки UI (тема/язык) — для селекторов на слайде приветствия. */
+    val uiSettings: StateFlow<UiSettings> = uiSettingsRepository.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiSettings())
 
     /** null — ещё загружается, true — профиль есть, false — нужен онбординг. */
     val hasProfile: StateFlow<Boolean?> = db.profileDao().getAll()
@@ -79,6 +92,24 @@ class OnboardingViewModel(application: Application) : AndroidViewModel(applicati
     /** Дата начала графика (UTC millis, уже resolved). */
     fun setStartDate(utcMillis: Long) {
         _uiState.value = _uiState.value.copy(startDateUtc = utcMillis)
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { uiSettingsRepository.setThemeMode(mode) }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            uiSettingsRepository.setLanguage(language)
+            val locales = when (language) {
+                AppLanguage.SYSTEM -> LocaleListCompat.getEmptyLocaleList()
+                AppLanguage.RU -> LocaleListCompat.forLanguageTags("ru")
+                AppLanguage.EN -> LocaleListCompat.forLanguageTags("en")
+            }
+            AppCompatDelegate.setApplicationLocales(locales)
+            // Страховка: если система не пересоздала Activity — пересоздаём вручную.
+            LocaleReloader.onLanguageChanged?.invoke()
+        }
     }
 
     fun finish() {
