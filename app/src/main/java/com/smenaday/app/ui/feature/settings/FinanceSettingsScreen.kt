@@ -1,21 +1,34 @@
 package com.smenaday.app.ui.feature.settings
 
+import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -31,8 +44,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.smenaday.app.R
@@ -40,20 +60,56 @@ import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.domain.WORKING_CATEGORIES
 import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.PayMode
-import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.ui.util.categoryLabel
 import java.util.Locale
 
 /**
  * Экран «Финансы и оплата»: валюта/НДФЛ, режим расчёта (ставки смен
  * или фиксированный оклад за месяц) и динамический пересчёт цены смены.
+ * Все правки — в локальном состоянии, сохраняются кнопкой «Сохранить».
  */
 @Composable
 fun FinanceContent(
     state: SettingsUiState,
-    viewModel: SettingsViewModel
+    viewModel: SettingsViewModel,
+    onSaved: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+
+    // Локальное состояние редактирования
+    var currencyText by remember(state.currencySymbol) { mutableStateOf(state.currencySymbol) }
+    var taxText by remember(state.taxPercent) { mutableStateOf(state.taxPercent) }
+    var payMode by remember(state.payMode) { mutableStateOf(state.payMode) }
+    var salaryText by remember(state.monthlySalary) { mutableStateOf(state.monthlySalary) }
+    var types by remember(state.shiftTypes) { mutableStateOf(state.shiftTypes) }
+    // null — пользователь ещё не трогал выбор; иначе явный набор id
+    var selectedIds by remember { mutableStateOf<Set<Long>?>(null) }
+
+    // Все типы смен: сначала рабочие со временем, ниже — остальные
+    val eligible = remember(types) { salarySortedTypes(types) }
+    // Дефолт в окладе — рабочие смены со временем (как раньше)
+    val defaultIds = remember(types) {
+        types.filter {
+            it.category in WORKING_CATEGORIES &&
+                it.defaultStartTime != null && it.defaultEndTime != null
+        }.map { it.id }.toSet()
+    }
+    val effectiveIds = selectedIds
+        ?: state.salaryShiftTypeIds.ifEmpty { defaultIds }
+
+    fun updateType(updated: ShiftTypeEntity) {
+        types = types.map { if (it.id == updated.id) updated else it }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                detectTapGestures { focusManager.clearFocus() }
+            },
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         // Блок 1: валюта и налоги
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp)) {
@@ -63,10 +119,10 @@ fun FinanceContent(
                     fontWeight = FontWeight.Bold
                 )
                 CurrencyTaxEditor(
-                    currency = state.currencySymbol,
-                    taxPercent = state.taxPercent,
-                    onCurrencyChange = viewModel::updateCurrencySymbol,
-                    onTaxChange = viewModel::updateTaxPercent
+                    currency = currencyText,
+                    taxPercent = taxText,
+                    onCurrencyChange = { currencyText = it },
+                    onTaxChange = { taxText = it }
                 )
             }
         }
@@ -85,43 +141,83 @@ fun FinanceContent(
                         .padding(top = 8.dp)
                 ) {
                     SegmentedButton(
-                        selected = state.payMode == PayMode.BY_SHIFT,
-                        onClick = { viewModel.updatePayMode(PayMode.BY_SHIFT) },
+                        selected = payMode == PayMode.BY_SHIFT,
+                        onClick = { payMode = PayMode.BY_SHIFT },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
                     ) {
                         Text(stringResource(R.string.pay_mode_by_shift))
                     }
                     SegmentedButton(
-                        selected = state.payMode == PayMode.MONTHLY_FIXED,
-                        onClick = { viewModel.updatePayMode(PayMode.MONTHLY_FIXED) },
+                        selected = payMode == PayMode.MONTHLY_FIXED,
+                        onClick = { payMode = PayMode.MONTHLY_FIXED },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
                     ) {
                         Text(stringResource(R.string.pay_mode_monthly))
                     }
                 }
 
-                when (state.payMode) {
+                when (payMode) {
                     PayMode.BY_SHIFT -> ShiftRatesList(
-                        shiftTypes = state.shiftTypes,
-                        currency = state.currencySymbol,
-                        onUpdate = viewModel::updateShiftType
+                        shiftTypes = types,
+                        currency = currencyText.ifBlank { "₽" },
+                        onUpdate = ::updateType
                     )
                     PayMode.MONTHLY_FIXED -> MonthlySalaryEditor(
-                        state = state,
+                        shiftTypes = types,
+                        currency = currencyText.ifBlank { "₽" },
+                        salaryText = salaryText,
+                        selectedIds = effectiveIds,
+                        onSalaryChange = { salaryText = it },
+                        onToggleType = { id ->
+                            // Базируемся на эффективном наборе (дефолт = все подходящие)
+                            val base = effectiveIds
+                            selectedIds = if (id in base) base - id else base + id
+                        },
+                        onUpdateType = ::updateType,
                         viewModel = viewModel
                     )
                 }
             }
         }
+
+        // Кнопка «Сохранить»
+        Button(
+            onClick = {
+                val changedTypes = types.filter { local ->
+                    state.shiftTypes.firstOrNull { it.id == local.id } != local
+                }
+                viewModel.saveFinance(
+                    currencySymbol = currencyText,
+                    taxPercent = taxText,
+                    payMode = payMode,
+                    monthlySalary = salaryText,
+                    salaryShiftTypeIds = effectiveIds,
+                    updatedShiftTypes = changedTypes
+                )
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.saved_toast),
+                    Toast.LENGTH_SHORT
+                ).show()
+                onSaved()
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+        ) {
+            Text(stringResource(R.string.save))
+        }
     }
 }
 
-/** Рабочие типы смен со временем — кандидаты в расчёт оклада. */
-private fun salaryEligibleTypes(types: List<ShiftTypeEntity>): List<ShiftTypeEntity> =
-    types.filter {
-        it.category in WORKING_CATEGORIES &&
-            it.defaultStartTime != null && it.defaultEndTime != null
-    }
+/** Все типы смен для выбора в оклад: рабочие со временем — первыми. */
+private fun salarySortedTypes(types: List<ShiftTypeEntity>): List<ShiftTypeEntity> =
+    types.sortedWith(
+        compareByDescending<ShiftTypeEntity> {
+            it.category in WORKING_CATEGORIES &&
+                it.defaultStartTime != null && it.defaultEndTime != null
+        }
+    )
 
 // ---------- Вариант А: ставки по сменам ----------
 
@@ -156,6 +252,12 @@ private fun ShiftRatesList(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Icon(
+                    Icons.Outlined.Edit,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
@@ -263,38 +365,36 @@ private fun PayRateDialog(
 
 // ---------- Вариант Б: фиксированный оклад ----------
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MonthlySalaryEditor(
-    state: SettingsUiState,
+    shiftTypes: List<ShiftTypeEntity>,
+    currency: String,
+    salaryText: String,
+    selectedIds: Set<Long>,
+    onSalaryChange: (String) -> Unit,
+    onToggleType: (Long) -> Unit,
+    onUpdateType: (ShiftTypeEntity) -> Unit,
     viewModel: SettingsViewModel
 ) {
-    val eligible = remember(state.shiftTypes) { salaryEligibleTypes(state.shiftTypes) }
-    val eligibleIds = remember(eligible) { eligible.map { it.id }.toSet() }
+    val eligible = remember(shiftTypes) { salarySortedTypes(shiftTypes) }
 
-    // Выбранные типы: сохранённый набор; если пуст — все подходящие (дефолт)
-    val selectedIds = state.salaryShiftTypeIds.ifEmpty { eligibleIds }
-
-    var salaryText by remember(state.monthlySalary) {
-        mutableStateOf(state.monthlySalary)
-    }
-
-    // Превью: N смен и цена одной в текущем месяце
+    // Превью: N смен и цена одной в текущем месяце (по несохранённым значениям)
     var preview by remember { mutableStateOf<SettingsViewModel.SalaryPreview?>(null) }
-    LaunchedEffect(state.payMode, state.monthlySalary, state.salaryShiftTypeIds) {
-        preview = viewModel.salaryPreview()
+    LaunchedEffect(salaryText, selectedIds) {
+        preview = viewModel.salaryPreview(
+            salaryText.filter { it.isDigit() }.toDoubleOrNull() ?: 0.0,
+            selectedIds
+        )
     }
+
+    // Все смены вне оклада — настраиваемая оплата «сверх оклада»
+    val extraTypes = shiftTypes.filter { it.id !in selectedIds }
+    var editingExtra by remember { mutableStateOf<ShiftTypeEntity?>(null) }
 
     Column(modifier = Modifier.padding(top = 8.dp)) {
-        OutlinedTextField(
+        SalaryField(
             value = salaryText,
-            onValueChange = {
-                salaryText = it.filter { c -> c.isDigit() }
-                viewModel.updateMonthlySalary(it)
-            },
-            label = { Text(stringResource(R.string.monthly_salary_label)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            onValueChange = onSalaryChange,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -304,25 +404,92 @@ private fun MonthlySalaryEditor(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp)
         )
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            eligible.forEach { type ->
-                val name = type.displayName.ifBlank { categoryLabel(type.category) }
-                FilterChip(
-                    selected = type.id in selectedIds,
-                    onClick = {
-                        // При первом клике базируемся на эффективному набору (дефолт = все)
-                        val base = state.salaryShiftTypeIds.ifEmpty { eligibleIds }
-                        val newSet = if (type.id in base) base - type.id else base + type.id
-                        viewModel.updateSalaryShiftTypeIds(newSet)
-                    },
-                    label = { Text(name) }
-                )
+
+        // Вертикальный список смен с чекбоксами
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column {
+                eligible.forEachIndexed { index, type ->
+                    val name = type.displayName.ifBlank { categoryLabel(type.category) }
+                    val time = listOfNotNull(type.defaultStartTime, type.defaultEndTime)
+                        .joinToString(" – ")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onToggleType(type.id) }
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(parseColorSafe(type.color))
+                        )
+                        Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(name, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                time.ifEmpty { stringResource(R.string.no_time) },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Checkbox(
+                            checked = type.id in selectedIds,
+                            onCheckedChange = { onToggleType(type.id) }
+                        )
+                    }
+                    if (index < eligible.lastIndex) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp))
+                    }
+                }
+            }
+        }
+
+        // Смены сверх оклада — своя ставка для каждой
+        if (extraTypes.isNotEmpty()) {
+            Text(
+                stringResource(R.string.extra_shifts_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    extraTypes.forEachIndexed { index, type ->
+                        val name = type.displayName.ifBlank { categoryLabel(type.category) }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { editingExtra = type }
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(parseColorSafe(type.color))
+                            )
+                            Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(name, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    rateText(type, currency),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                Icons.Outlined.Edit,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        if (index < extraTypes.lastIndex) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp))
+                        }
+                    }
+                }
             }
         }
 
@@ -333,7 +500,7 @@ private fun MonthlySalaryEditor(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp),
-                    colors = androidx.compose.material3.CardDefaults.cardColors(
+                    colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer
                     )
                 ) {
@@ -342,7 +509,7 @@ private fun MonthlySalaryEditor(
                             text = stringResource(
                                 R.string.finance_preview_line,
                                 p.shifts,
-                                formatMoney(p.costPerShift, state.currencySymbol)
+                                formatMoney(p.costPerShift, currency)
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -358,9 +525,74 @@ private fun MonthlySalaryEditor(
             }
         }
     }
+
+    editingExtra?.let { type ->
+        PayRateDialog(
+            type = type,
+            onDismiss = { editingExtra = null },
+            onSave = {
+                onUpdateType(it)
+                editingExtra = null
+            }
+        )
+    }
 }
 
 // ---------- Общее ----------
+
+/** Галочка применения: серая — значение зафиксировано, яркая — есть правки. */
+@Composable
+private fun ApplyCheckIcon(dirty: Boolean, onApply: () -> Unit) {
+    IconButton(onClick = onApply) {
+        Icon(
+            Icons.Default.Check,
+            contentDescription = stringResource(
+                if (dirty) R.string.apply else R.string.applied
+            ),
+            tint = if (dirty) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            }
+        )
+    }
+}
+
+/** Поле «Оклад за месяц» с галочкой применения. */
+@Composable
+private fun SalaryField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    // true — значение зафиксировано (галочка серая), false — есть правки
+    var applied by remember { mutableStateOf(true) }
+
+    fun apply() {
+        applied = true
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
+
+    OutlinedTextField(
+        value = value,
+        onValueChange = {
+            applied = false
+            onValueChange(it.filter { c -> c.isDigit() })
+        },
+        label = { Text(stringResource(R.string.monthly_salary_label)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Number,
+            imeAction = ImeAction.Done
+        ),
+        keyboardActions = KeyboardActions(onDone = { apply() }),
+        trailingIcon = { ApplyCheckIcon(!applied, ::apply) },
+        modifier = modifier
+    )
+}
 
 @Composable
 private fun CurrencyTaxEditor(
@@ -369,28 +601,52 @@ private fun CurrencyTaxEditor(
     onCurrencyChange: (String) -> Unit,
     onTaxChange: (String) -> Unit
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     var currencyText by remember(currency) { mutableStateOf(currency) }
     var taxText by remember(taxPercent) { mutableStateOf(taxPercent) }
+    var currencyApplied by remember { mutableStateOf(true) }
+    var taxApplied by remember { mutableStateOf(true) }
+
+    fun applyCurrency() {
+        currencyApplied = true
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
+
+    fun applyTax() {
+        taxApplied = true
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
 
     Column(modifier = Modifier.padding(top = 8.dp)) {
         OutlinedTextField(
             value = currencyText,
             onValueChange = {
+                currencyApplied = false
                 currencyText = it
                 if (it.length <= 4) onCurrencyChange(it)
             },
             label = { Text(stringResource(R.string.currency_symbol)) },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { applyCurrency() }),
+            trailingIcon = { ApplyCheckIcon(!currencyApplied, ::applyCurrency) },
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
             value = taxText,
             onValueChange = {
+                taxApplied = false
                 taxText = it.filter { c -> c.isDigit() || c == '.' }
                 onTaxChange(taxText)
             },
             label = { Text(stringResource(R.string.tax_percent)) },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { applyTax() }),
+            trailingIcon = { ApplyCheckIcon(!taxApplied, ::applyTax) },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp)
@@ -405,6 +661,11 @@ private fun payMethodLabel(method: PayMethod): String = when (method) {
     PayMethod.FIXED_PER_SHIFT -> stringResource(R.string.pay_fixed)
     PayMethod.NONE -> stringResource(R.string.pay_none)
 }
+
+private fun parseColorSafe(hex: String): Color =
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrElse {
+        Color.Gray
+    }
 
 /** Компактный формат денег: «4 000 ₽». */
 @Composable

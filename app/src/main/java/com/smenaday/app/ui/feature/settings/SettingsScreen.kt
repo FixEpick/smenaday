@@ -358,7 +358,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 )
                 SettingsPage.FINANCE -> FinanceContent(
                     state = state,
-                    viewModel = viewModel
+                    viewModel = viewModel,
+                    onSaved = { page = SettingsPage.MAIN }
                 )
                 SettingsPage.DATA -> DataContent(
                     backupSettings = backupSettings,

@@ -30,7 +30,7 @@ import com.smenaday.app.core.database.entity.ShiftTypeEntity
         NoteEntity::class,
         ReminderEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -54,7 +54,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "smenaday.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
         }
 
@@ -78,6 +78,15 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "ALTER TABLE profile_settings ADD COLUMN salaryShiftTypeIds TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
+        /** v3 → v4: своя оплата за конкретный день в day_overrides. */
+        private val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE day_overrides ADD COLUMN customPayAmount REAL"
                 )
             }
         }

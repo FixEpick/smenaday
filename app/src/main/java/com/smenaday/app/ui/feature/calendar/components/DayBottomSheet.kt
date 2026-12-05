@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -123,7 +124,8 @@ fun DayBottomSheet(
         state.overrideCategory != state.cycleCategory ||
             state.override?.customStartTime != null ||
             state.override?.customEndTime != null ||
-            state.override?.manualAlarmTime != null
+            state.override?.manualAlarmTime != null ||
+            state.override?.customPayAmount != null
         )
 
     fun pickTime(initial: String?, onPicked: (String) -> Unit) {
@@ -256,6 +258,68 @@ fun DayBottomSheet(
                         }) { Text(stringResource(R.string.end_btn, customEnd ?: "--:--")) }
                     }
                 }
+            }
+
+            // Своя оплата за этот день (для рабочих смен; пусто — ставка типа)
+            if (isWorking) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                var customPayText by remember(state.override?.customPayAmount, date) {
+                    mutableStateOf(
+                        state.override?.customPayAmount?.let {
+                            if (it % 1.0 == 0.0) it.toLong().toString() else it.toString()
+                        } ?: ""
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.custom_pay_label))
+                        Text(
+                            text = stringResource(R.string.custom_pay_sub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (state.override?.customPayAmount != null) {
+                        TextButton(onClick = {
+                            customPayText = ""
+                            viewModel.onCustomPaySet(date, null)
+                        }) {
+                            Text(stringResource(R.string.remove))
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = customPayText,
+                    onValueChange = {
+                        customPayText = it.filter { c -> c.isDigit() || c == '.' }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.amount)) },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                        onDone = {
+                            viewModel.onCustomPaySet(date, customPayText.toDoubleOrNull())
+                        }
+                    ),
+                    trailingIcon = {
+                        IconButton(onClick = {
+                            viewModel.onCustomPaySet(date, customPayText.toDoubleOrNull())
+                        }) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = stringResource(R.string.apply),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                )
             }
 
             // Будильник

@@ -170,7 +170,8 @@ object ProfileTransfer {
                             shiftTypeId = it.shiftTypeId,
                             customStartTime = it.customStartTime,
                             customEndTime = it.customEndTime,
-                            manualAlarmTime = it.manualAlarmTime
+                            manualAlarmTime = it.manualAlarmTime,
+                            customPayAmount = it.customPayAmount
                         )
                     },
                     notes = db.noteDao()
@@ -298,7 +299,8 @@ object ProfileTransfer {
                                 shiftTypeId = o.shiftTypeId,
                                 customStartTime = o.customStartTime,
                                 customEndTime = o.customEndTime,
-                                manualAlarmTime = o.manualAlarmTime
+                                manualAlarmTime = o.manualAlarmTime,
+                                customPayAmount = o.customPayAmount
                             )
                         )
                     }
@@ -529,7 +531,8 @@ object ProfileTransfer {
                     shiftTypeId = typeId,
                     customStartTime = o.customStartTime,
                     customEndTime = o.customEndTime,
-                    manualAlarmTime = o.manualAlarmTime
+                    manualAlarmTime = o.manualAlarmTime,
+                    customPayAmount = o.customPayAmount
                 )
             )
         }
@@ -580,6 +583,7 @@ object ProfileTransfer {
         shiftTypeIndex = typeIndex[shiftTypeId],
         customStartTime = customStartTime,
         customEndTime = customEndTime,
-        manualAlarmTime = manualAlarmTime
+        manualAlarmTime = manualAlarmTime,
+        customPayAmount = customPayAmount
     )
 }

@@ -51,6 +51,14 @@
     <string name="version">Версия</string>
     <string name="save">Сохранить</string>
     <string name="cancel">Отмена</string>
+    <string name="apply">Применить</string>
+    <string name="applied">Применено</string>
+    <string name="saved_toast">Сохранено</string>
+    <string name="extra_shifts_title">Оплата смен сверх оклада</string>
+    <string name="custom_pay_label">Своя оплата за этот день</string>
+    <string name="custom_pay_sub">Пусто — берётся ставка типа смены</string>
+    <string name="night_hours_hint">Ночные часы (22:00–06:00) входят в общее количество отработанных часов за месяц</string>
+    <string name="overtime_hint">Часы подработок и дополнительных выходов в выходные дни сверх вашего основного графика</string>
 
     <!-- Shift type editor -->
     <string name="edit_shift_type">Редактировать тип смены</string>
@@ -314,7 +322,8 @@
     <string name="about_up_to_date">У вас последняя версия</string>
     <string name="about_privacy">Политика конфиденциальности</string>
     <string name="about_privacy_sub">Приложение работает полностью офлайн</string>
-    <string name="about_privacy_text">Приложение работает полностью офлайн. Мы не собираем ваши данные, не используем аналитику и не передаем информацию третьим лицам.</string>
+    <string name="about_privacy_text">Приложение работает полностью офлайн. Мы не собираем ваши данные, не используем аналитику и не передаем информацию третьим лицам. Сетевое соединение используется только по вашему запросу — для проверки обновлений на GitHub и локальной синхронизации по Wi-Fi.</string>
+    <string name="got_it">Понятно</string>
     <string name="about_licenses">Лицензии</string>
     <string name="about_licenses_text">SmenaDay использует AndroidX, Kotlin, Jetpack Compose, Room, WorkManager, Glance, ZXing, NanoHTTPD — все по лицензии Apache 2.0.</string>
 

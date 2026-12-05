@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -76,6 +77,8 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pdfExporting by remember { mutableStateOf(false) }
+    // Подсказка по плиткам «Ночные»/«Переработка»
+    var infoTile by remember { mutableStateOf<String?>(null) }
     val pdfFileName = if (state.mode == StatsMode.YEAR) {
         "smenaday_year_${state.year}.pdf"
     } else {
@@ -270,12 +273,14 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                     StatTile(
                         title = stringResource(R.string.night_hours),
                         value = "${state.nightHours.toInt()}",
+                        onClick = { infoTile = "night" },
                         modifier = Modifier.weight(1f)
                     )
                     StatTile(
                         title = stringResource(R.string.overtime),
                         value = "${state.overtimeHours.toInt()}",
                         highlight = state.overtimeHours > 0,
+                        onClick = { infoTile = "overtime" },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -332,6 +337,33 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 }
             }
         }
+    }
+
+    // Подсказки по плиткам «Ночные» и «Переработка»
+    infoTile?.let { tile ->
+        AlertDialog(
+            onDismissRequest = { infoTile = null },
+            title = {
+                Text(
+                    stringResource(
+                        if (tile == "night") R.string.night_hours else R.string.overtime
+                    )
+                )
+            },
+            text = {
+                Text(
+                    stringResource(
+                        if (tile == "night") R.string.night_hours_hint
+                        else R.string.overtime_hint
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { infoTile = null }) {
+                    Text(stringResource(R.string.done))
+                }
+            }
+        )
     }
 }
 
@@ -510,10 +542,13 @@ private fun StatTile(
     title: String,
     value: String,
     highlight: Boolean = false,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = modifier,
+        modifier = modifier.then(
+            if (onClick != null) Modifier.clickable { onClick() } else Modifier
+        ),
         colors = CardDefaults.cardColors(
             containerColor = if (highlight) {
                 androidx.compose.ui.graphics.Color(0xFFFFE0B2)

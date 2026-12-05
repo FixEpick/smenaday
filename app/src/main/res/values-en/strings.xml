@@ -52,6 +52,14 @@
     <string name="version">Version</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
+    <string name="apply">Apply</string>
+    <string name="applied">Applied</string>
+    <string name="saved_toast">Saved</string>
+    <string name="extra_shifts_title">Pay for shifts above salary</string>
+    <string name="custom_pay_label">Custom pay for this day</string>
+    <string name="custom_pay_sub">Empty — shift type rate is used</string>
+    <string name="night_hours_hint">Night hours (22:00–06:00) are included in the total worked hours for the month</string>
+    <string name="overtime_hint">Hours of part-time jobs and extra shifts on days off beyond your main schedule</string>
 
     <!-- Shift type editor -->
     <string name="edit_shift_type">Edit shift type</string>
@@ -314,7 +322,8 @@
     <string name="about_up_to_date">You have the latest version</string>
     <string name="about_privacy">Privacy policy</string>
     <string name="about_privacy_sub">The app works fully offline</string>
-    <string name="about_privacy_text">The app works fully offline. We do not collect your data, do not use analytics and do not share information with third parties.</string>
+    <string name="about_privacy_text">The app works completely offline. We do not collect your data, use analytics, or share information with third parties. A network connection is used only upon your request — to check for updates on GitHub and for local Wi-Fi sync.</string>
+    <string name="got_it">Got it</string>
     <string name="about_licenses">Licenses</string>
     <string name="about_licenses_text">SmenaDay uses AndroidX, Kotlin, Jetpack Compose, Room, WorkManager, Glance, ZXing, NanoHTTPD — all under the Apache 2.0 license.</string>
 

@@ -275,7 +275,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private fun DayOverrideEntity.toDomain() = DayOverride(
         id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
         customStartTime = customStartTime, customEndTime = customEndTime,
-        manualAlarmTime = manualAlarmTime
+        manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount
     )
 
     // ---------- Updates ----------
@@ -369,10 +369,45 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Сохранение всех финансовых настроек одним вызовом (кнопка «Сохранить»).
+     * Обновляет profile_settings и изменённые типы смен, затем пересчитывает будильники.
+     */
+    fun saveFinance(
+        currencySymbol: String,
+        taxPercent: String,
+        payMode: PayMode,
+        monthlySalary: String,
+        salaryShiftTypeIds: Set<Long>,
+        updatedShiftTypes: List<ShiftTypeEntity>
+    ) {
+        viewModelScope.launch {
+            val settings = settingsFlow.first()
+            if (settings != null) {
+                db.profileSettingsDao().update(
+                    settings.copy(
+                        currencySymbol = currencySymbol.ifBlank { "₽" },
+                        taxPercent = (taxPercent.toDoubleOrNull() ?: 13.0).coerceIn(0.0, 100.0),
+                        payMode = payMode,
+                        monthlySalary = monthlySalary.filter { it.isDigit() }
+                            .toDoubleOrNull() ?: 0.0,
+                        salaryShiftTypeIds = salaryShiftTypeIds.joinToString(",")
+                    )
+                )
+            }
+            updatedShiftTypes.forEach { db.shiftTypeDao().update(it) }
+            rescheduleAlarms()
+        }
+    }
+
     /** Превью оклада: число смен и цена одной смены в текущем месяце. */
     data class SalaryPreview(val shifts: Int, val costPerShift: Double, val salary: Double)
 
-    suspend fun salaryPreview(): SalaryPreview? {
+    /** Превью оклада по переданным (ещё не сохранённым) значениям. */
+    suspend fun salaryPreview(
+        monthlySalary: Double,
+        salaryShiftTypeIds: Set<Long>
+    ): SalaryPreview? {
         val profileEntity = profileFlow.first() ?: return null
         val patternEntity = patternFlow.first() ?: return null
         val settingsEntity = settingsFlow.first() ?: return null
@@ -388,18 +423,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             hourPrecision = settingsEntity.hourPrecision,
             nightIntervalStart = settingsEntity.nightIntervalStart,
             nightIntervalEnd = settingsEntity.nightIntervalEnd,
-            payMode = settingsEntity.payMode,
-            monthlySalary = settingsEntity.monthlySalary,
-            salaryShiftTypeIds = settingsEntity.salaryShiftTypeIds
+            payMode = PayMode.MONTHLY_FIXED,
+            monthlySalary = monthlySalary,
+            salaryShiftTypeIds = salaryShiftTypeIds.joinToString(",")
         )
         val ym = YearMonth.now()
         val period = StatsPeriod(ym.atDay(1), ym.plusMonths(1).atDay(1))
         val cost = StatsCalculator.fixedSalaryShiftCost(
             period, p, types, patternEntity.toDomain(), ovs, s
         )
-        // N = salary / cost (cost = salary / N)
-        val n = if (cost > 0) (s.monthlySalary / cost).toInt() else 0
-        return SalaryPreview(n, cost, s.monthlySalary)
+        val n = if (cost > 0) (monthlySalary / cost).toInt() else 0
+        return SalaryPreview(n, cost, monthlySalary)
     }
 
     fun updateShiftType(updated: ShiftTypeEntity) {

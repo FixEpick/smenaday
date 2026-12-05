@@ -286,7 +286,7 @@ fun AboutContent() {
             },
             confirmButton = {
                 TextButton(onClick = { showPrivacy = false }) {
-                    Text(stringResource(R.string.import_cancel))
+                    Text(stringResource(R.string.got_it))
                 }
             }
         )

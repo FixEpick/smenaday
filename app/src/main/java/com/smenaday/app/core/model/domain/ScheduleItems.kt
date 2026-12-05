@@ -7,7 +7,9 @@ data class DayOverride(
     val shiftTypeId: Long,
     val customStartTime: String?,
     val customEndTime: String?,
-    val manualAlarmTime: String?
+    val manualAlarmTime: String?,
+    /** Своя оплата за этот день (null — стандартная ставка типа смены). */
+    val customPayAmount: Double? = null
 )
 
 data class Note(

@@ -326,7 +326,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         shiftTypeId: Long,
         customStartTime: String?,
         customEndTime: String?,
-        manualAlarmTime: String?
+        manualAlarmTime: String?,
+        customPayAmount: Double? = null
     ) {
         val c = cache.value ?: return
         val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
@@ -340,7 +341,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     shiftTypeId = shiftTypeId,
                     customStartTime = customStartTime,
                     customEndTime = customEndTime,
-                    manualAlarmTime = manualAlarmTime
+                    manualAlarmTime = manualAlarmTime,
+                    customPayAmount = customPayAmount
                 )
             )
         } else {
@@ -351,7 +353,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     shiftTypeId = shiftTypeId,
                     customStartTime = customStartTime,
                     customEndTime = customEndTime,
-                    manualAlarmTime = manualAlarmTime
+                    manualAlarmTime = manualAlarmTime,
+                    customPayAmount = customPayAmount
                 )
             )
         }
@@ -388,7 +391,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 shiftTypeId = shiftType.id,
                 customStartTime = null,
                 customEndTime = null,
-                manualAlarmTime = existing?.manualAlarmTime
+                manualAlarmTime = existing?.manualAlarmTime,
+                customPayAmount = existing?.customPayAmount
             )
             rescheduleAlarms()
         }
@@ -414,7 +418,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 shiftTypeId = shiftTypeId,
                 customStartTime = start,
                 customEndTime = end,
-                manualAlarmTime = existing?.manualAlarmTime
+                manualAlarmTime = existing?.manualAlarmTime,
+                customPayAmount = existing?.customPayAmount
             )
             rescheduleAlarms()
         }
@@ -440,7 +445,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 shiftTypeId = shiftTypeId,
                 customStartTime = existing?.customStartTime,
                 customEndTime = existing?.customEndTime,
-                manualAlarmTime = time
+                manualAlarmTime = time,
+                customPayAmount = existing?.customPayAmount
             )
             rescheduleAlarms()
         }
@@ -507,8 +513,40 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     shiftTypeId = existing.shiftTypeId,
                     customStartTime = existing.customStartTime,
                     customEndTime = existing.customEndTime,
-                    manualAlarmTime = existing.manualAlarmTime
+                    manualAlarmTime = existing.manualAlarmTime,
+                    customPayAmount = existing.customPayAmount
                 )
+            )
+            rescheduleAlarms()
+        }
+    }
+
+    /**
+     * Своя оплата за конкретный день (null/<=0 — вернуться к ставке типа смены).
+     * Создаёт override при необходимости.
+     */
+    fun onCustomPaySet(date: LocalDate, amount: Double?) {
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+            val existing = c.overrides.firstOrNull { it.dateUtc == dateUtc }
+            val shiftTypeId = existing?.shiftTypeId
+                ?: c.shiftTypes.firstOrNull {
+                    it.category == ShiftCalculator.getEffectiveDay(
+                        c.profile.id, date, c.pattern, c.overrides, c.shiftTypes
+                    ).category
+                }?.id
+                ?: return@launch
+            val value = amount?.takeIf { it > 0.0 }
+            // Пустое значение и нет override — уже дефолт, ничего не делаем
+            if (value == null && existing?.customPayAmount == null) return@launch
+            upsertOverride(
+                date = date,
+                shiftTypeId = shiftTypeId,
+                customStartTime = existing?.customStartTime,
+                customEndTime = existing?.customEndTime,
+                manualAlarmTime = existing?.manualAlarmTime,
+                customPayAmount = value
             )
             rescheduleAlarms()
         }
@@ -839,7 +877,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     private fun DayOverrideEntity.toDomain() = DayOverride(
         id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
         customStartTime = customStartTime, customEndTime = customEndTime,
-        manualAlarmTime = manualAlarmTime
+        manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount
     )
 
     private fun NoteEntity.toDomain() = Note(

@@ -3,6 +3,7 @@ package com.smenaday.app.core.domain
 import com.smenaday.app.core.model.NightBonusType
 import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.PayMode
+import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.domain.DayOverride
 import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.core.model.domain.ProfileSettings
@@ -12,7 +13,6 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.temporal.ChronoUnit
 
 /** Диапазон дат [startDate, endDateExclusive) для расчёта статистики. */
 data class StatsPeriod(
@@ -44,14 +44,15 @@ data class StatsResult(
  * Ночная доплата: PERCENT — % от оплаты смены, PER_HOUR — value * ночные часы.
  * Нерабочий день с isPaid=true добавляет payAmount (фикс за день).
  * НДФЛ: grossPay * taxPercent / 100 (по умолчанию 13%).
- * Переработка: часы сверх нормы 40 ч/нед; оплачивается по среднему часовому
- * из basePay/totalHours.
+ * Переработка: только смены «Подработка» и рабочие смены, проставленные
+ * вручную в выходные дни цикла (DayOverride). Смены по циклу графика
+ * нормой не считаются — любой шаблон (1/3, 2/2, 3/3 и т.д.) даёт 0.
+ * Часы переработки оплачиваются по среднему часовому из basePay/totalHours.
  */
 object StatsCalculator {
 
     private val DEFAULT_NIGHT_START = LocalTime.of(22, 0)
     private val DEFAULT_NIGHT_END = LocalTime.of(6, 0)
-    private const val DEFAULT_WEEKLY_NORM_HOURS = 40.0
     private const val DEFAULT_TAX_PERCENT = 13.0
 
     fun calculateStats(
@@ -79,9 +80,13 @@ object StatsCalculator {
             settings!!.monthlySalary / fixedShiftCount
         } else 0.0
 
+        // Своя оплата за конкретный день (DayOverride.customPayAmount)
+        val overrideByDate = overrides.associateBy { it.dateUtc }
+
         var totalHours = 0.0
         var totalShifts = 0
         var nightHours = 0.0
+        var overtimeHours = 0.0
         var basePay = 0.0
         var nightPay = 0.0
         var salaryAdded = false
@@ -100,6 +105,9 @@ object StatsCalculator {
             }
 
             if (shiftType != null) {
+                val dayOverride = overrideByDate[
+                    DateTimeConverters.localDateToUtcMillis(date)
+                ]
                 if (effective.isWorking) {
                     totalShifts++
                     val start = effective.startDateTime()!!
@@ -107,11 +115,28 @@ object StatsCalculator {
                     val hours = Duration.between(start, end).toMinutes() / 60.0
                     totalHours += hours
 
+                    // Переработка: только ручные «Подработки» (цикл не PART_TIME)
+                    // и рабочие смены, поставленные в выходной день цикла.
+                    // Свой цикл — не переработка.
+                    if (dayOverride != null) {
+                        val cycleCat = ShiftCalculator.cycleCategory(date, pattern)
+                        val manualPartTime = effective.category == ShiftCategory.PART_TIME &&
+                            cycleCat != ShiftCategory.PART_TIME
+                        val workedOnRestDay = cycleCat !in WORKING_CATEGORIES
+                        if (manualPartTime || workedOnRestDay) {
+                            overtimeHours += hours
+                        }
+                    }
+
                     val shiftNightHours = nightOverlapHours(start, end, nightStart, nightEnd)
                     nightHours += shiftNightHours
 
+                    val inSalary = monthlyFixed && shiftType.id in salaryTypeIds
                     val shiftPay = when {
-                        monthlyFixed && shiftType.id in salaryTypeIds -> fixedShiftCost
+                        // Смены из оклада — равные доли; своя сумма дня их не переопределяет
+                        inSalary -> fixedShiftCost
+                        // Своя оплата за день (подработка и др.) — приоритет над ставкой типа
+                        dayOverride?.customPayAmount != null -> dayOverride.customPayAmount
                         else -> when (shiftType.payMethod) {
                             PayMethod.HOURLY -> hours * (shiftType.payAmount ?: 0.0)
                             PayMethod.FIXED_PER_SHIFT -> shiftType.payAmount ?: 0.0
@@ -123,7 +148,7 @@ object StatsCalculator {
 
                     // В режиме оклада ночная доплата и переработка не начисляются —
                     // итог за месяц строго равен monthlySalary.
-                    val skipBonuses = monthlyFixed && shiftType.id in salaryTypeIds
+                    val skipBonuses = inSalary
                     if (!skipBonuses && shiftType.payMethod == PayMethod.SALARY && !salaryAdded) {
                         basePay += shiftType.payAmount ?: 0.0
                         salaryAdded = true
@@ -139,15 +164,12 @@ object StatsCalculator {
                         }
                     }
                 } else if (shiftType.isPaid) {
-                    basePay += shiftType.payAmount ?: 0.0
+                    basePay += dayOverride?.customPayAmount ?: (shiftType.payAmount ?: 0.0)
                 }
             }
             date = date.plusDays(1)
         }
 
-        val periodDays = ChronoUnit.DAYS.between(period.startDate, period.endDateExclusive).toDouble()
-        val normHours = periodDays / 7.0 * DEFAULT_WEEKLY_NORM_HOURS
-        val overtimeHours = maxOf(0.0, totalHours - normHours)
         val averageRate = if (totalHours > 0) basePay / totalHours else 0.0
         val overtimePay = if (monthlyFixed) 0.0 else overtimeHours * averageRate
 

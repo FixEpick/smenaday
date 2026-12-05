@@ -82,7 +82,8 @@ data class OverrideDto(
     val shiftTypeIndex: Int?,
     val customStartTime: String?,
     val customEndTime: String?,
-    val manualAlarmTime: String?
+    val manualAlarmTime: String?,
+    val customPayAmount: Double? = null
 )
 
 // ---------- Полный бэкап БД (все таблицы, все профили) ----------
@@ -158,7 +159,8 @@ data class BackupOverrideDto(
     val shiftTypeId: Long,
     val customStartTime: String?,
     val customEndTime: String?,
-    val manualAlarmTime: String?
+    val manualAlarmTime: String?,
+    val customPayAmount: Double? = null
 )
 
 @Serializable
