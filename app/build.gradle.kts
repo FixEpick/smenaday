@@ -70,11 +70,13 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            // Минификацию включим после добавления ProGuard-правил для Room/Glance/Compose.
-            // Для 1.0.0 оставляем выключенной, чтобы релиз не падал на старте.
             optimization {
-                enable = false
+                enable = true
             }
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
@@ -89,6 +91,13 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    sourceSets {
+        getByName("androidTest") {
+            // Схемы Room для MigrationTestHelper.
+            assets.directories.add("$projectDir/schemas")
+        }
     }
 }
 
@@ -130,6 +139,7 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.room.testing)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -59,7 +59,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /** v1 → v2: дата начала графика в shift_patterns. */
-        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+        internal val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE shift_patterns ADD COLUMN startDateUtc INTEGER NOT NULL DEFAULT 0"
@@ -68,7 +68,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /** v2 → v3: режим оплаты и фиксированный оклад в profile_settings. */
-        private val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+        internal val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE profile_settings ADD COLUMN payMode TEXT NOT NULL DEFAULT 'BY_SHIFT'"
@@ -83,7 +83,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /** v3 → v4: своя оплата за конкретный день в day_overrides. */
-        private val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+        internal val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE day_overrides ADD COLUMN customPayAmount REAL"
