@@ -53,7 +53,6 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           VERSION_NAME: ${{ steps.meta.outputs.version }}
-          VERSION_CODE: ${{ github.run_number }}
         run: |
           chmod +x ./gradlew
           ./gradlew "assemble${{ steps.meta.outputs.cap_flavor }}Release" --no-daemon
@@ -92,6 +91,10 @@ jobs:
           echo "--- Notes for $VERSION ---"
           echo "$NOTES"
 
+      - name: Read versionCode from gradle.properties
+        id: vc
+        run: echo "code=$(grep '^APP_VERSION_CODE=' gradle.properties | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -101,7 +104,7 @@ jobs:
           body: |
             **Канал**: `${{ steps.meta.outputs.flavor }}` 
             **Версия**: `${{ steps.meta.outputs.version }}` 
-            **versionCode**: `${{ github.run_number }}` 
+            **versionCode**: `${{ steps.vc.outputs.code }}` 
             **SHA-256**: `${{ steps.sha.outputs.sha }}` 
 
             **Пакеты**:

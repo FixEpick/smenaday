@@ -19,9 +19,9 @@ android {
         minSdk = 26
         targetSdk = 37
         // versionName: CI передаёт VERSION_NAME (из git-тега), локально — из gradle.properties.
-        // versionCode: CI передаёт VERSION_CODE (GITHUB_RUN_NUMBER), локально — из gradle.properties.
-        versionCode = (System.getenv("VERSION_CODE")
-            ?: (project.findProperty("APP_VERSION_CODE") as String)).toInt()
+        // versionCode: всегда из APP_VERSION_CODE в gradle.properties — единый источник
+        // для локальных и CI-сборок (важно для обновлений через встроенный загрузчик).
+        versionCode = (project.findProperty("APP_VERSION_CODE") as String).toInt()
         versionName = System.getenv("VERSION_NAME")
             ?: (project.findProperty("APP_VERSION_NAME") as String)
 
