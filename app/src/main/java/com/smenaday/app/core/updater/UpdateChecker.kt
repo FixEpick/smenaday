@@ -15,6 +15,13 @@ data class UpdateInfo(
     val sha256: String?
 )
 
+/** Результат проверки обновлений. */
+sealed class UpdateCheckResult {
+    data class Available(val info: UpdateInfo) : UpdateCheckResult()
+    object UpToDate : UpdateCheckResult()
+    data class Error(val message: String) : UpdateCheckResult()
+}
+
 /**
  * Проверка обновлений через GitHub Releases.
  * Результат кэшируется в SharedPreferences на 24 часа,
@@ -33,37 +40,42 @@ object UpdateChecker {
 
     /**
      * Проверяет обновления (не чаще раза в 24ч по кэшу).
-     * Возвращает [UpdateInfo], если доступна более новая версия, иначе null.
+     * При [force] = true кэш игнорируется — всегда живой запрос к API
+     * (ручная проверка пользователем). Кэш 24ч — только для фоновых проверок.
+     * Возвращает [UpdateCheckResult]: доступное обновление, «актуально» или ошибку.
      */
-    suspend fun check(context: Context): UpdateInfo? {
+    suspend fun check(context: Context, force: Boolean = false): UpdateCheckResult {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
 
-        // Свежий кэш — не ходим в сеть
-        if (now - prefs.getLong(KEY_TIMESTAMP, 0L) < CACHE_TTL_MS) {
-            return cached(appContext)
+        // Свежий кэш — не ходим в сеть (кроме ручной проверки с force)
+        if (!force && now - prefs.getLong(KEY_TIMESTAMP, 0L) < CACHE_TTL_MS) {
+            val cached = cached(appContext)
+            return if (cached != null) UpdateCheckResult.Available(cached)
+            else UpdateCheckResult.UpToDate
         }
 
         val info = try {
             fetchLatest()
         } catch (t: Throwable) {
             android.util.Log.w("UpdateChecker", "fetch failed", t)
-            null
+            return UpdateCheckResult.Error(t.message ?: "network error")
         }
 
-        if (info != null) {
-            prefs.edit()
-                .putLong(KEY_TIMESTAMP, now)
-                .putString(KEY_VERSION, info.version)
-                .putString(KEY_URL, info.url)
-                .putString(KEY_SHA256, info.sha256)
-                .apply()
-            return if (isNewer(info.version, BuildConfig.VERSION_NAME)) info else null
+        // Кэшируем только успешный ответ — иначе ошибка «отравляет» кэш на 24ч
+        prefs.edit()
+            .putLong(KEY_TIMESTAMP, now)
+            .putString(KEY_VERSION, info.version)
+            .putString(KEY_URL, info.url)
+            .putString(KEY_SHA256, info.sha256)
+            .apply()
+
+        return if (isNewer(info.version, BuildConfig.VERSION_NAME)) {
+            UpdateCheckResult.Available(info)
+        } else {
+            UpdateCheckResult.UpToDate
         }
-        // Сеть недоступна — отдаём кэш, если он есть
-        prefs.edit().putLong(KEY_TIMESTAMP, now).apply()
-        return cached(appContext)
     }
 
     /**
@@ -94,20 +106,26 @@ object UpdateChecker {
     // ---------- internals ----------
 
     /** Вся работа с HttpURLConnection — строго на Dispatchers.IO. */
-    private suspend fun fetchLatest(): UpdateInfo? = withContext(Dispatchers.IO) {
+    private suspend fun fetchLatest(): UpdateInfo = withContext(Dispatchers.IO) {
         val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8000
             readTimeout = 8000
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "SmenadayApp")
+            setRequestProperty("Cache-Control", "no-cache")
         }
         try {
-            if (conn.responseCode != 200) return@withContext null
+            val code = conn.responseCode
+            if (code != 200) {
+                throw java.io.IOException("HTTP $code")
+            }
             val body = conn.inputStream.bufferedReader().readText()
             val json = JSONObject(body)
             val tag = json.optString("tag_name").removePrefix("v")
             val url = json.optString("html_url")
-            if (tag.isEmpty() || url.isEmpty()) return@withContext null
+            if (tag.isEmpty() || url.isEmpty()) {
+                throw java.io.IOException("bad release payload")
+            }
             UpdateInfo(version = tag, url = url, sha256 = extractSha256(json))
         } finally {
             conn.disconnect()

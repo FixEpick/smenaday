@@ -29,6 +29,7 @@ import com.smenaday.app.core.model.domain.DayOverride
 import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.core.model.domain.ShiftPattern
 import com.smenaday.app.core.model.domain.ShiftType
+import com.smenaday.app.core.updater.UpdateCheckResult
 import com.smenaday.app.core.updater.UpdateChecker
 import com.smenaday.app.core.updater.UpdateInfo
 import com.smenaday.app.core.domain.ShiftCalculator
@@ -273,7 +274,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun checkForUpdates() {
         viewModelScope.launch {
-            _updateInfo.value = UpdateChecker.check(getApplication())
+            _updateInfo.value = when (val r = UpdateChecker.check(getApplication())) {
+                is UpdateCheckResult.Available -> r.info
+                else -> null
+            }
         }
     }
 

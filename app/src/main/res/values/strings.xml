@@ -301,6 +301,7 @@
 
     <!-- Updates -->
     <string name="update_available">Доступно обновление %1$s</string>
+    <string name="update_check_error">Не удалось проверить обновления: %1$s</string>
     <string name="update_download">Скачать</string>
     <string name="update_sha256">SHA-256: %1$s</string>
     <string name="share_pdf">Поделиться PDF</string>

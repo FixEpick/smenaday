@@ -29,8 +29,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.smenaday.app.BuildConfig
 import com.smenaday.app.R
+import com.smenaday.app.core.updater.UpdateCheckResult
 import com.smenaday.app.core.updater.UpdateChecker
-import com.smenaday.app.core.updater.UpdateInfo
 import kotlinx.coroutines.launch
 
 /** Версия схемы БД — должна совпадать с @Database(version = ...) в AppDatabase. */
@@ -43,7 +43,7 @@ fun AboutContent() {
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var checked by remember { mutableStateOf(false) }
-    var update by remember { mutableStateOf<UpdateInfo?>(null) }
+    var checkResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
     var showPrivacy by remember { mutableStateOf(false) }
 
     // Родительский контейнер настроек уже скроллится —
@@ -90,14 +90,24 @@ fun AboutContent() {
                         Text(
                             text = when {
                                 checking -> stringResource(R.string.about_checking)
-                                checked && update != null ->
-                                    stringResource(R.string.update_available, "v${update!!.version}")
+                                checkResult is UpdateCheckResult.Available ->
+                                    stringResource(
+                                        R.string.update_available,
+                                        "v${(checkResult as UpdateCheckResult.Available).info.version}"
+                                    )
+                                checkResult is UpdateCheckResult.Error ->
+                                    stringResource(
+                                        R.string.update_check_error,
+                                        (checkResult as UpdateCheckResult.Error).message
+                                    )
                                 checked -> stringResource(R.string.about_up_to_date)
                                 else -> stringResource(R.string.about_updates_sub)
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (checked && update != null) {
+                            color = if (checkResult is UpdateCheckResult.Available) {
                                 MaterialTheme.colorScheme.primary
+                            } else if (checkResult is UpdateCheckResult.Error) {
+                                MaterialTheme.colorScheme.error
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
@@ -108,7 +118,7 @@ fun AboutContent() {
                             checking = true
                             checked = false
                             scope.launch {
-                                update = UpdateChecker.check(context)
+                                checkResult = UpdateChecker.check(context, force = true)
                                 checking = false
                                 checked = true
                             }
@@ -121,7 +131,8 @@ fun AboutContent() {
                         )
                     }
                 }
-                update?.let { info ->
+                (checkResult as? UpdateCheckResult.Available)?.let { result ->
+                    val info = result.info
                     Button(
                         onClick = {
                             if (UpdateChecker.canInstallPackages(context)) {

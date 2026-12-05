@@ -302,6 +302,7 @@
 
     <!-- Updates -->
     <string name="update_available">Update %1$s available</string>
+    <string name="update_check_error">Couldn\'t check for updates: %1$s</string>
     <string name="update_download">Download</string>
     <string name="update_sha256">SHA-256: %1$s</string>
     <string name="share_pdf">Share PDF</string>
