@@ -124,9 +124,21 @@ fun AboutContent() {
                 update?.let { info ->
                     Button(
                         onClick = {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(info.url))
-                            )
+                            if (UpdateChecker.canInstallPackages(context)) {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(info.url))
+                                )
+                            } else {
+                                // Нет разрешения на установку APK — ведём в системные настройки
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                    )
+                                }
+                            }
                         },
                         modifier = Modifier.padding(top = 8.dp)
                     ) {

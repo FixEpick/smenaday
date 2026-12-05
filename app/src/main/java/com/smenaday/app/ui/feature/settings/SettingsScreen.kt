@@ -96,6 +96,7 @@ import com.smenaday.app.core.export.ProfileTransfer
 import com.smenaday.app.core.export.QrCodeGenerator
 import com.smenaday.app.core.sync.SyncManager
 import com.smenaday.app.core.sync.SyncSession
+import com.smenaday.app.core.updater.UpdateChecker
 import com.smenaday.app.ui.components.CycleBuilder
 import com.smenaday.app.ui.components.CycleStartPicker
 import com.smenaday.app.ui.components.ScheduleStartSection
@@ -890,6 +891,9 @@ private fun PermissionsCard() {
     var batteryOptimized by remember {
         mutableStateOf(isBatteryOptimized(context))
     }
+    var installGranted by remember {
+        mutableStateOf(UpdateChecker.canInstallPackages(context))
+    }
     var showBatteryHint by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
@@ -898,6 +902,7 @@ private fun PermissionsCard() {
                 exactGranted = AlarmScheduler.canScheduleExactAlarms(context)
                 notifGranted = NotificationHelper.notificationsGranted(context)
                 batteryOptimized = isBatteryOptimized(context)
+                installGranted = UpdateChecker.canInstallPackages(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -972,6 +977,32 @@ private fun PermissionsCard() {
                                 Uri.parse("package:${context.packageName}")
                             )
                         )
+                    }
+                }
+            )
+            PermissionRow(
+                title = stringResource(R.string.perm_install_updates),
+                subtitle = stringResource(R.string.perm_install_updates_sub),
+                granted = installGranted,
+                onAllow = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        try {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        } catch (e: android.content.ActivityNotFoundException) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
             )

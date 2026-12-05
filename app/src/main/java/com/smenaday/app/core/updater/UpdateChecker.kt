@@ -66,6 +66,18 @@ object UpdateChecker {
         return cached(appContext)
     }
 
+    /**
+     * Разрешено ли приложению устанавливать APK (Android 8.0+).
+     * На API < 26 установка из неизвестных источников не требует разрешения.
+     */
+    fun canInstallPackages(context: Context): Boolean {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
     /** Кэшированная информация об обновлении (без сети). */
     fun cached(context: Context): UpdateInfo? {
         val prefs = context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)

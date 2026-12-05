@@ -152,7 +152,7 @@
     <string name="overrides_kept_hint">Больничные, отпуска и подмены сохранятся — изменится только цикл.</string>
 
     <!-- Alarms & reminders (Phase F) -->
-    <string name="section_permissions">Будильники и уведомления</string>
+    <string name="section_permissions">Разрешения</string>
     <string name="perm_exact_alarms">Точные будильники</string>
     <string name="perm_notifications">Уведомления</string>
     <string name="perm_granted">Разрешено</string>
@@ -265,6 +265,8 @@
     <string name="perm_exact_alarms_sub">Точное время срабатывания будильника</string>
     <string name="perm_battery_optimization_sub">Чтобы система не усыпляла приложение</string>
     <string name="perm_notifications_sub">Уведомления о сменах и напоминаниях</string>
+    <string name="perm_install_updates">Установка обновлений</string>
+    <string name="perm_install_updates_sub">Разрешить установку скачанных файлов обновления</string>
 
     <!-- Help -->
     <string name="section_help">Помощь</string>
