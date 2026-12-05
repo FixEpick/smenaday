@@ -5,6 +5,8 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -38,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import com.smenaday.app.R
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
+import com.smenaday.app.core.export.PdfSharer
+import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.ui.theme.ShiftColors
 import com.smenaday.app.ui.util.monthNameOblique
@@ -69,14 +75,25 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var pdfExporting by remember { mutableStateOf(false) }
+    val pdfFileName = if (state.mode == StatsMode.YEAR) {
+        "smenaday_year_${state.year}.pdf"
+    } else {
+        val m = state.month
+        "smenaday_${m?.year}_${m?.monthValue?.toString()?.padStart(2, '0')}.pdf"
+    }
 
-    // Экспорт годового отчёта в PDF
+    // Экспорт PDF: год — отчёт по месяцам, месяц — календарь месяца
     val pdfLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val bytes = viewModel.exportYearPdf(state.year)
+                val bytes = if (state.mode == StatsMode.YEAR) {
+                    viewModel.exportYearPdf(state.year)
+                } else {
+                    state.month?.let { viewModel.exportMonthPdf(it) }
+                }
                 val ok = bytes != null && runCatching {
                     context.contentResolver.openOutputStream(uri)?.use {
                         it.write(bytes)
@@ -120,7 +137,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
             }
         }
 
-        // Режим Месяц/Год + кнопка PDF (только в режиме года)
+        // Режим Месяц/Год + кнопка PDF (в обоих режимах)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -142,14 +159,41 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                     selected = state.mode == StatsMode.YEAR
                 ) { viewModel.setMode(StatsMode.YEAR) }
             }
-            if (state.mode == StatsMode.YEAR) {
-                androidx.compose.material3.TextButton(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 8.dp)
+            ) {
+                // Быстрый шаринг: сгенерировать PDF и открыть меню «Поделиться»
+                IconButton(
                     onClick = {
-                        pdfLauncher.launch("smenaday_year_${state.year}.pdf")
+                        scope.launch {
+                            pdfExporting = true
+                            val bytes = if (state.mode == StatsMode.YEAR) {
+                                viewModel.exportYearPdf(state.year)
+                            } else {
+                                state.month?.let { viewModel.exportMonthPdf(it) }
+                            }
+                            pdfExporting = false
+                            if (bytes != null) {
+                                PdfSharer.share(context, bytes, pdfFileName)
+                            }
+                        }
                     },
-                    modifier = Modifier.padding(start = 8.dp)
+                    enabled = !pdfExporting
                 ) {
-                    Text(stringResource(R.string.download_pdf))
+                    Icon(
+                        Icons.Default.Share,
+                        contentDescription = stringResource(R.string.share_pdf)
+                    )
+                }
+                TextButton(
+                    onClick = { pdfLauncher.launch(pdfFileName) },
+                    enabled = !pdfExporting
+                ) {
+                    Text(
+                        if (pdfExporting) stringResource(R.string.pdf_generating)
+                        else stringResource(R.string.download_pdf)
+                    )
                 }
             }
         }
@@ -197,7 +241,10 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.tax), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    stringResource(R.string.tax) + " (${formatTaxPercent(state.taxPercent)}%)",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                                 Text(
                                     formatMoney(state.tax, state.currency),
                                     style = MaterialTheme.typography.bodyLarge,
@@ -258,18 +305,22 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                             containerColor = MaterialTheme.colorScheme.secondaryContainer
                         )
                     ) {
-                        Text(
-                            text = stringResource(
-                                R.string.forecast_text,
-                                state.forecastMonth?.let {
-                                    monthNameOblique(it, LocalConfiguration.current.locales[0])
-                                } ?: "",
-                                state.forecastHours.toInt(),
-                                formatMoney(state.forecastNetPay, state.currency)
-                            ),
-                            modifier = Modifier.padding(16.dp),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = stringResource(R.string.forecast_prefix) + " " +
+                                    (state.forecastMonth?.let {
+                                        monthNameOblique(it, LocalConfiguration.current.locales[0])
+                                    } ?: "") + ":",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = "~ ${state.forecastHours.toInt()} ${stringResource(R.string.hours_short)}, ~ ${formatMoney(state.forecastNetPay, state.currency)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
                     }
                 }
             }
@@ -350,7 +401,9 @@ private fun MonthlyShiftsChart(
                 Box(modifier = Modifier.fillMaxWidth()) {
                     LazyRow(
                         state = listState,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        // Внутренние отступы — крайние подписи не обрезаются у границ карточки
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)
                     ) {
                         items(bars) { bar ->
                             val value = barValue(bar)
@@ -359,15 +412,24 @@ private fun MonthlyShiftsChart(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = barLabel(bar),
+                                    // Для нулевых месяцев подпись не рисуем —
+                                    // иначе «0» наезжает на соседние столбики
+                                    text = if (value > 0) barLabel(bar) else "",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
-                                val barHeight = if (value > 0) {
+                                val targetHeight = if (value > 0) {
                                     (value * 96 / maxValue).toInt().coerceAtLeast(8)
                                 } else {
-                                    4
+                                    3
                                 }
+                                val barHeight by animateIntAsState(
+                                    targetValue = targetHeight,
+                                    animationSpec = tween(durationMillis = 400),
+                                    label = "barHeight"
+                                )
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -387,6 +449,8 @@ private fun MonthlyShiftsChart(
                                         .replace(".", ""),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(top = 4.dp)
                                 )
                             }
@@ -491,10 +555,12 @@ private fun CategoryRow(cat: CategoryStats, currency: String) {
                 .background(color)
         )
         Column(modifier = Modifier.weight(1f)) {
-            Text(categoryLabel(cat.category), style = MaterialTheme.typography.bodyLarge)
-            // categoryLabel — @Composable ниже
             Text(
-                "${cat.shifts} ${stringResource(R.string.shifts_short)} ${cat.hours.toInt()} ${stringResource(R.string.hours_short)}",
+                cat.displayName.ifBlank { categoryLabel(cat.category) },
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Text(
+                rateLabel(cat, currency),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -507,10 +573,32 @@ private fun CategoryRow(cat: CategoryStats, currency: String) {
     }
 }
 
+/** Подпись ставки под названием смены: «1 000 ₽/смена», «150 ₽/ч», «Оклад», «Без оплаты». */
+@Composable
+private fun rateLabel(cat: CategoryStats, currency: String): String {
+    val amount = cat.payAmount
+    return when (cat.payMethod) {
+        PayMethod.HOURLY ->
+            if (amount != null) stringResource(R.string.rate_per_hour, formatMoney(amount, currency))
+            else stringResource(R.string.no_pay)
+        PayMethod.FIXED_PER_SHIFT ->
+            if (amount != null) stringResource(R.string.rate_per_shift, formatMoney(amount, currency))
+            else stringResource(R.string.no_pay)
+        PayMethod.SALARY -> stringResource(R.string.rate_salary)
+        PayMethod.NONE, null -> stringResource(R.string.no_pay)
+    }
+}
+
+/** Процент налога без лишних нулей: 13.0 → "13", 13.5 → "13.5". */
+private fun formatTaxPercent(value: Double): String =
+    if (value % 1.0 == 0.0) value.toInt().toString()
+    else String.format(Locale.getDefault(), "%.1f", value)
+
 private fun formatMoney(value: Double, currency: String): String {
     val rounded = kotlin.math.round(value).toLong()
     val formatted = String.format(Locale.getDefault(), "%,d", rounded).replace(',', ' ')
-    return "$formatted $currency"
+    // Неразрывный пробел — знак валюты не переносится на новую строку
+    return "$formatted $currency"
 }
 
 @Composable

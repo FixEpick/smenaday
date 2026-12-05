@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
@@ -37,6 +38,7 @@ import androidx.glance.unit.ColorProvider
 import com.smenaday.app.MainActivity
 import com.smenaday.app.R
 import com.smenaday.app.core.domain.EffectiveDay
+import com.smenaday.app.core.domain.StatsResult
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.domain.ShiftType
 import com.smenaday.app.ui.theme.ShiftColors
@@ -48,15 +50,18 @@ import kotlin.math.roundToInt
 
 /**
  * Виджеты смены на Jetpack Glance — три фиксированных размера:
- * маленький (2x2), средний (4x2), большой (4x4).
- * Раскладка выбирается по [LocalSize].
+ * маленький (2x2), средний (4x2), большой (4x3).
+ * Раскладка выбирается по [LocalSize], тема — через [GlanceTheme]
+ * (светлая / тёмная / Material You автоматически).
  */
 class ShiftWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val data = loadData(context)
         provideContent {
-            WidgetContent(context = context, data = data)
+            GlanceTheme {
+                WidgetContent(context = context, data = data)
+            }
         }
     }
 
@@ -69,14 +74,12 @@ class ShiftWidget : GlanceAppWidget() {
     @Composable
     private fun WidgetContent(context: Context, data: WidgetData?) {
         val size = LocalSize.current
-        val dark = isDarkTheme()
-        val bgColor = if (dark) Color(0xFF1B1B1B) else Color(0xFFFFFFFF)
         val root = GlanceModifier
             .fillMaxSize()
-            .background(ColorProvider(bgColor))
+            .background(GlanceTheme.colors.surface)
             .cornerRadius(16.dp)
             .clickable(actionStartActivity(Intent(context, MainActivity::class.java)))
-            .padding(10.dp)
+            .padding(12.dp)
 
         Box(root) {
             if (data == null) {
@@ -90,18 +93,20 @@ class ShiftWidget : GlanceAppWidget() {
                         style = TextStyle(
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = textPrimary()
+                            color = GlanceTheme.colors.onSurface
                         )
                     )
                 }
             } else {
                 Column(GlanceModifier.fillMaxSize()) {
                     when {
+                        // 2x1 — компактная строка (высота < 100dp)
+                        size.height < 100.dp -> CompactLayout(context, data)
                         // 2x2 — только сегодня
                         size.width < 180.dp -> SmallLayout(context, data)
                         // 4x2 — сегодня + завтра + прогресс месяца
                         size.height < 180.dp -> MediumLayout(context, data)
-                        // 4x4 — сегодня + завтра + статистика месяца
+                        // 4x3 — сводка + ближайшие смены
                         else -> LargeLayout(context, data)
                     }
                 }
@@ -109,46 +114,114 @@ class ShiftWidget : GlanceAppWidget() {
         }
     }
 
-    /** Маленький 2x2: цветная полоса + "Сегодня · дата" + тип + время + статус. */
+    /** Компактный 2x1: одна строка — дата/смена/время слева, точка категории справа. */
     @Composable
-    private fun SmallLayout(context: Context, data: WidgetData) {
+    private fun CompactLayout(context: Context, data: WidgetData) {
         Row(
             GlanceModifier
                 .fillMaxSize()
                 .clickable(actionStartActivity(openDayIntent(context, data.todayDate))),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Column(GlanceModifier.defaultWeight()) {
+                Text(
+                    text = dateShort(data.todayDate),
+                    style = TextStyle(
+                        fontSize = 10.sp,
+                        color = GlanceTheme.colors.onSurfaceVariant
+                    ),
+                    maxLines = 1
+                )
+                Text(
+                    text = categoryLabel(
+                        context,
+                        data.today?.category ?: ShiftCategory.OFF
+                    ),
+                    style = TextStyle(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = GlanceTheme.colors.onSurface
+                    ),
+                    maxLines = 1
+                )
+                val detail = when {
+                    data.today?.isWorking == true ->
+                        "${data.today.startTime}–${data.today.endTime}"
+                    else -> statusText(context, data.today, data.now)
+                }
+                if (detail != null) {
+                    Text(
+                        text = detail,
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            color = GlanceTheme.colors.onSurfaceVariant
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
+            Spacer(GlanceModifier.width(8.dp))
             Box(
                 GlanceModifier
-                    .width(4.dp)
-                    .fillMaxHeight()
-                    .cornerRadius(2.dp)
-                    .background(dayColor(data.today, data.shiftTypes))
+                    .size(10.dp)
+                    .cornerRadius(5.dp)
+                    .background(ColorProvider(dayColor(data.today, data.shiftTypes)))
             ) {}
-            Spacer(GlanceModifier.width(10.dp))
+        }
+    }
+
+    /** Маленький 2x2: дата+точка, крупный тип смены, строка «Далее». */
+    @Composable
+    private fun SmallLayout(context: Context, data: WidgetData) {
+        Column(
+            GlanceModifier
+                .fillMaxSize()
+                .clickable(actionStartActivity(openDayIntent(context, data.todayDate)))
+        ) {
+            // Верх: дата + цветная точка типа дня
+            Row(
+                GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = dateShort(data.todayDate),
+                    style = TextStyle(
+                        fontSize = 11.sp,
+                        color = GlanceTheme.colors.onSurfaceVariant
+                    ),
+                    modifier = GlanceModifier.defaultWeight(),
+                    maxLines = 1
+                )
+                Spacer(GlanceModifier.width(6.dp))
+                Box(
+                    GlanceModifier
+                        .size(8.dp)
+                        .cornerRadius(4.dp)
+                        .background(ColorProvider(dayColor(data.today, data.shiftTypes)))
+                ) {}
+            }
+
+            // Центр: тип смены + время
             Column {
                 Text(
-                    text = "${context.getString(R.string.widget_today)} · ${dateShort(data.todayDate)}",
-                    style = TextStyle(fontSize = 11.sp, color = textSecondary())
-                )
-                Spacer(GlanceModifier.height(2.dp))
-                Text(
-                    text = if (data.today?.isWorking == true) {
-                        categoryLabel(context, data.today.category)
-                    } else {
-                        categoryLabel(context, data.today?.category ?: ShiftCategory.OFF)
-                    },
+                    text = categoryLabel(
+                        context,
+                        data.today?.category ?: ShiftCategory.OFF
+                    ),
                     style = TextStyle(
-                        fontSize = 14.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = textPrimary()
+                        color = GlanceTheme.colors.onSurface
                     ),
                     maxLines = 1
                 )
                 if (data.today?.isWorking == true) {
                     Text(
                         text = "${data.today.startTime}–${data.today.endTime}",
-                        style = TextStyle(fontSize = 13.sp, color = textPrimary()),
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            color = GlanceTheme.colors.onSurfaceVariant
+                        ),
                         maxLines = 1
                     )
                 }
@@ -156,14 +229,46 @@ class ShiftWidget : GlanceAppWidget() {
                     Spacer(GlanceModifier.height(2.dp))
                     Text(
                         text = status,
-                        style = TextStyle(fontSize = 11.sp, color = textSecondary())
+                        style = TextStyle(
+                            fontSize = 10.sp,
+                            color = GlanceTheme.colors.onSurfaceVariant
+                        ),
+                        maxLines = 1
                     )
                 }
+            }
+
+            // Низ: ближайшая рабочая смена — прижимаем к низу
+            Spacer(GlanceModifier.defaultWeight())
+            val next = data.upcoming.firstOrNull()
+                ?: data.tomorrow?.takeIf { it.isWorking }
+                    ?.let { data.todayDate.plusDays(1) to it }
+            if (next != null) {
+                val (nextDate, nextDay) = next
+                Text(
+                    text = "${context.getString(R.string.widget_next)}: " +
+                        "${upcomingLabel(context, nextDate)} · " +
+                        categoryLabel(context, nextDay.category),
+                    style = TextStyle(
+                        fontSize = 10.sp,
+                        color = GlanceTheme.colors.onSurfaceVariant
+                    ),
+                    maxLines = 1
+                )
+            } else {
+                Text(
+                    text = context.getString(R.string.widget_no_data),
+                    style = TextStyle(
+                        fontSize = 10.sp,
+                        color = GlanceTheme.colors.onSurfaceVariant
+                    ),
+                    maxLines = 1
+                )
             }
         }
     }
 
-    /** Средний 4x2: сегодня + завтра + прогресс-бар часов за месяц. */
+    /** Средний 4x2: две карточки Сегодня/Завтра + прогресс часов месяца. */
     @Composable
     private fun MediumLayout(context: Context, data: WidgetData) {
         val stats = data.stats
@@ -172,291 +277,48 @@ class ShiftWidget : GlanceAppWidget() {
             (stats.totalHours / normHours).coerceIn(0.0, 1.0).toFloat()
         } else 0f
         val percent = (progress * 100).roundToInt()
-        val monthName = data.month.month
-            .getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
         val hoursInt = stats?.totalHours?.roundToInt() ?: 0
-        val size = LocalSize.current
-        val barWidth = ((size.width - 28.dp) * progress).coerceAtLeast(0.dp)
 
         Column(GlanceModifier.fillMaxSize()) {
-            CompactDayRow(
-                context = context,
-                label = context.getString(R.string.widget_today),
-                date = data.todayDate,
-                day = data.today,
-                shiftTypes = data.shiftTypes,
-                now = data.now
-            )
-            Spacer(GlanceModifier.height(4.dp))
-            CompactDayRow(
-                context = context,
-                label = context.getString(R.string.widget_tomorrow),
-                date = data.todayDate.plusDays(1),
-                day = data.tomorrow,
-                shiftTypes = data.shiftTypes,
-                now = data.now
-            )
-            Spacer(GlanceModifier.height(6.dp))
-            Box(
+            // Карточки растягиваются на всю доступную высоту
+            Row(
                 GlanceModifier
                     .fillMaxWidth()
-                    .height(1.dp)
-                    .background(dividerColor())
-            ) {}
-            // Прогресс-блок прижат к нижнему краю
-            Spacer(GlanceModifier.defaultWeight())
-            Spacer(GlanceModifier.height(4.dp))
-            // Прогресс часов за месяц
-            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "$monthName · $hoursInt ${context.getString(R.string.widget_hours_unit)}",
-                    style = TextStyle(fontSize = 11.sp, color = textSecondary()),
-                    modifier = GlanceModifier.defaultWeight(),
-                    maxLines = 1
-                )
-                Text(
-                    text = "$percent%",
-                    style = TextStyle(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor()
-                    )
-                )
-            }
-            Spacer(GlanceModifier.height(4.dp))
-            Box(
-                GlanceModifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .cornerRadius(3.dp)
-                    .background(progressTrackColor())
+                    .defaultWeight()
             ) {
-                if (progress > 0f) {
-                    Box(
-                        GlanceModifier
-                            .width(barWidth)
-                            .fillMaxHeight()
-                            .cornerRadius(3.dp)
-                            .background(accentColor())
-                    ) {}
-                }
-            }
-        }
-    }
-
-    /** Большой 4x4: сегодня + завтра + "на руки" + статистика месяца. */
-    @Composable
-    private fun LargeLayout(context: Context, data: WidgetData) {
-        val stats = data.stats
-        Column(GlanceModifier.fillMaxSize()) {
-            // Шапка: название + сегодняшняя дата
-            Row(GlanceModifier.fillMaxWidth()) {
-                Text(
-                    text = context.getString(R.string.app_name),
-                    style = TextStyle(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textPrimary()
-                    ),
-                    modifier = GlanceModifier.defaultWeight()
+                DayCard(
+                    context = context,
+                    label = context.getString(R.string.widget_today),
+                    date = data.todayDate,
+                    day = data.today,
+                    shiftTypes = data.shiftTypes,
+                    now = data.now,
+                    modifier = GlanceModifier.defaultWeight().fillMaxHeight()
                 )
-                Text(
-                    text = dateLong(data.todayDate),
-                    style = TextStyle(fontSize = 12.sp, color = textSecondary())
+                Spacer(GlanceModifier.width(8.dp))
+                DayCard(
+                    context = context,
+                    label = context.getString(R.string.widget_tomorrow),
+                    date = data.todayDate.plusDays(1),
+                    day = data.tomorrow,
+                    shiftTypes = data.shiftTypes,
+                    now = data.now,
+                    modifier = GlanceModifier.defaultWeight().fillMaxHeight()
                 )
             }
-            Spacer(GlanceModifier.height(4.dp))
-            CompactDayRow(
-                context = context,
-                label = context.getString(R.string.widget_today),
-                date = data.todayDate,
-                day = data.today,
-                shiftTypes = data.shiftTypes,
-                now = data.now
-            )
-            Spacer(GlanceModifier.height(2.dp))
-            CompactDayRow(
-                context = context,
-                label = context.getString(R.string.widget_tomorrow),
-                date = data.todayDate.plusDays(1),
-                day = data.tomorrow,
-                shiftTypes = data.shiftTypes,
-                now = data.now
-            )
-            Spacer(GlanceModifier.height(4.dp))
-            Box(
-                GlanceModifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(dividerColor())
-            ) {}
-            Spacer(GlanceModifier.height(4.dp))
-            // Прогресс часов за месяц
-            MonthProgressRow(context, data)
-            Spacer(GlanceModifier.height(4.dp))
-
-            if (stats != null) {
-                // Часов / Ночных / Переработка / На руки — один компактный ряд
-                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    StatItem(
-                        label = context.getString(R.string.widget_stat_hours),
-                        value = "${stats.totalHours.roundToInt()}",
-                        modifier = GlanceModifier.defaultWeight()
-                    )
-                    StatItem(
-                        label = context.getString(R.string.widget_stat_night),
-                        value = "${stats.nightHours.roundToInt()}",
-                        modifier = GlanceModifier.defaultWeight()
-                    )
-                    StatItem(
-                        label = context.getString(R.string.widget_stat_overtime),
-                        value = "${stats.overtimeHours.roundToInt()}",
-                        modifier = GlanceModifier.defaultWeight()
-                    )
-                    Column(
-                        GlanceModifier.defaultWeight(),
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        Text(
-                            text = formatMoney(stats.netPay, data.currency),
-                            style = TextStyle(
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = accentColor()
-                            ),
-                            maxLines = 1
-                        )
-                        Text(
-                            text = context.getString(R.string.widget_net_pay),
-                            style = TextStyle(fontSize = 10.sp, color = textSecondary()),
-                            maxLines = 1
-                        )
-                    }
-                }
-                Spacer(GlanceModifier.height(4.dp))
-                // Ближайшие рабочие смены (до 3)
-                if (data.upcoming.isEmpty()) {
-                    Text(
-                        text = context.getString(R.string.widget_no_data),
-                        style = TextStyle(fontSize = 11.sp, color = textSecondary())
-                    )
-                } else {
-                    Text(
-                        text = context.getString(R.string.widget_upcoming),
-                        style = TextStyle(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = textSecondary()
-                        ),
-                        maxLines = 1
-                    )
-                    Spacer(GlanceModifier.height(2.dp))
-                    data.upcoming.forEach { (date, day) ->
-                        Row(
-                            GlanceModifier
-                                .fillMaxWidth()
-                                .clickable(actionStartActivity(openDayIntent(context, date))),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                GlanceModifier
-                                    .size(8.dp)
-                                    .background(dayColor(day, data.shiftTypes))
-                            ) {}
-                            Spacer(GlanceModifier.width(6.dp))
-                            Text(
-                                text = upcomingLabel(context, date),
-                                style = TextStyle(fontSize = 11.sp, color = textSecondary()),
-                                modifier = GlanceModifier.defaultWeight(),
-                                maxLines = 1
-                            )
-                            Text(
-                                text = dayLine(context, day),
-                                style = TextStyle(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = textPrimary()
-                                ),
-                                maxLines = 1
-                            )
-                        }
-                        Spacer(GlanceModifier.height(2.dp))
-                    }
-                }
-            }
-        }
-    }
-
-    /** Строка "● Сегодня · 3 дек / День 11:05–20:00 / ост. 2:15" для среднего виджета. */
-    @Composable
-    private fun CompactDayRow(
-        context: Context,
-        label: String,
-        date: LocalDate,
-        day: EffectiveDay?,
-        shiftTypes: List<ShiftType>,
-        now: LocalDateTime
-    ) {
-        Row(
-            GlanceModifier
-                .fillMaxWidth()
-                .clickable(actionStartActivity(openDayIntent(context, date))),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                GlanceModifier
-                    .size(8.dp)
-                    .background(dayColor(day, shiftTypes))
-            ) {}
-            Spacer(GlanceModifier.width(6.dp))
-            Column(GlanceModifier.defaultWeight()) {
-                Text(
-                    text = "$label · ${dateShort(date)}",
-                    style = TextStyle(fontSize = 11.sp, color = textSecondary()),
-                    maxLines = 1
-                )
-                Text(
-                    text = dayLine(context, day),
-                    style = TextStyle(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = textPrimary()
-                    ),
-                    maxLines = 1
-                )
-            }
-            statusText(context, day, now)?.let { status ->
-                Spacer(GlanceModifier.width(6.dp))
-                Text(
-                    text = status,
-                    style = TextStyle(fontSize = 10.sp, color = textSecondary()),
-                    maxLines = 1
-                )
-            }
-        }
-    }
-
-    /** Прогресс-бар часов за месяц для большого виджета. */
-    @Composable
-    private fun MonthProgressRow(context: Context, data: WidgetData) {
-        val stats = data.stats ?: return
-        val normHours = data.month.lengthOfMonth() / 7.0 * 40.0
-        val progress = if (normHours > 0) {
-            (stats.totalHours / normHours).coerceIn(0.0, 1.0).toFloat()
-        } else 0f
-        val percent = (progress * 100).roundToInt()
-        val size = LocalSize.current
-        val barWidth = ((size.width - 20.dp) * progress).coerceAtLeast(0.dp)
-        Column(GlanceModifier.fillMaxWidth()) {
+            Spacer(GlanceModifier.height(6.dp))
             Row(
                 GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "${context.getString(R.string.widget_stat_hours)} " +
-                        "${stats.totalHours.roundToInt()}/${normHours.roundToInt()} " +
+                        "$hoursInt/${normHours.roundToInt()} " +
                         context.getString(R.string.widget_hours_unit),
-                    style = TextStyle(fontSize = 11.sp, color = textSecondary()),
+                    style = TextStyle(
+                        fontSize = 11.sp,
+                        color = GlanceTheme.colors.onSurfaceVariant
+                    ),
                     modifier = GlanceModifier.defaultWeight(),
                     maxLines = 1
                 )
@@ -465,47 +327,299 @@ class ShiftWidget : GlanceAppWidget() {
                     style = TextStyle(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = accentColor()
+                        color = GlanceTheme.colors.primary
                     )
                 )
             }
-            Spacer(GlanceModifier.height(3.dp))
-            Box(
-                GlanceModifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .cornerRadius(2.dp)
-                    .background(progressTrackColor())
-            ) {
-                if (progress > 0f) {
-                    Box(
-                        GlanceModifier
-                            .width(barWidth)
-                            .fillMaxHeight()
-                            .cornerRadius(2.dp)
-                            .background(accentColor())
-                    ) {}
+            Spacer(GlanceModifier.height(4.dp))
+            ProgressTrack(progress)
+        }
+    }
+
+    /** Большой 4x3: шапка, карточки дней, статистика, ближайшие смены. */
+    @Composable
+    private fun LargeLayout(context: Context, data: WidgetData) {
+        val stats = data.stats
+        Column(GlanceModifier.fillMaxSize()) {
+            // Шапка: название + дата
+            Row(GlanceModifier.fillMaxWidth()) {
+                Text(
+                    text = context.getString(R.string.app_name),
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = GlanceTheme.colors.onSurface
+                    ),
+                    modifier = GlanceModifier.defaultWeight()
+                )
+                Text(
+                    text = dateLong(data.todayDate),
+                    style = TextStyle(
+                        fontSize = 11.sp,
+                        color = GlanceTheme.colors.onSurfaceVariant
+                    ),
+                    maxLines = 1
+                )
+            }
+            Spacer(GlanceModifier.height(8.dp))
+
+            // Сегодня / Завтра — две карточки
+            Row(GlanceModifier.fillMaxWidth()) {
+                DayCard(
+                    context = context,
+                    label = context.getString(R.string.widget_today),
+                    date = data.todayDate,
+                    day = data.today,
+                    shiftTypes = data.shiftTypes,
+                    now = data.now,
+                    modifier = GlanceModifier.defaultWeight()
+                )
+                Spacer(GlanceModifier.width(8.dp))
+                DayCard(
+                    context = context,
+                    label = context.getString(R.string.widget_tomorrow),
+                    date = data.todayDate.plusDays(1),
+                    day = data.tomorrow,
+                    shiftTypes = data.shiftTypes,
+                    now = data.now,
+                    modifier = GlanceModifier.defaultWeight()
+                )
+            }
+            Spacer(GlanceModifier.height(8.dp))
+
+            // Блок статистики месяца
+            Block(GlanceModifier.fillMaxWidth()) {
+                if (stats != null) {
+                    MonthProgressRow(context, data, stats)
+                    Spacer(GlanceModifier.height(6.dp))
+                    Text(
+                        text = "${context.getString(R.string.widget_net_pay)}: " +
+                            formatMoney(stats.netPay, data.currency),
+                        style = TextStyle(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = GlanceTheme.colors.primary
+                        ),
+                        maxLines = 1
+                    )
+                } else {
+                    Text(
+                        text = context.getString(R.string.widget_no_data),
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            color = GlanceTheme.colors.onSurfaceVariant
+                        )
+                    )
+                }
+            }
+            Spacer(GlanceModifier.height(8.dp))
+
+            // Блок ближайших смен
+            Block(GlanceModifier.fillMaxWidth()) {
+                Text(
+                    text = context.getString(R.string.widget_upcoming),
+                    style = TextStyle(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = GlanceTheme.colors.onSurfaceVariant
+                    ),
+                    maxLines = 1
+                )
+                Spacer(GlanceModifier.height(4.dp))
+                if (data.upcoming.isEmpty()) {
+                    Text(
+                        text = context.getString(R.string.widget_no_data),
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            color = GlanceTheme.colors.onSurfaceVariant
+                        )
+                    )
+                } else {
+                    data.upcoming.take(3).forEach { (date, day) ->
+                        UpcomingRow(context, date, day, data.shiftTypes)
+                    }
                 }
             }
         }
     }
 
-    /** Показатель "Часов 204" для большого виджета. */
+    /** Внутренний блок виджета: surfaceVariant + скругление 12dp. */
     @Composable
-    private fun StatItem(label: String, value: String, modifier: GlanceModifier) {
-        Column(modifier = modifier) {
+    private fun Block(
+        modifier: GlanceModifier,
+        content: @Composable () -> Unit
+    ) {
+        Column(
+            modifier
+                .background(GlanceTheme.colors.surfaceVariant)
+                .cornerRadius(12.dp)
+                .padding(10.dp)
+        ) {
+            content()
+        }
+    }
+
+    /** Карточка дня: цветной бейдж категории + время + статус. */
+    @Composable
+    private fun DayCard(
+        context: Context,
+        label: String,
+        date: LocalDate,
+        day: EffectiveDay?,
+        shiftTypes: List<ShiftType>,
+        now: LocalDateTime,
+        modifier: GlanceModifier = GlanceModifier
+    ) {
+        val category = day?.category ?: ShiftCategory.OFF
+        val color = dayColor(day, shiftTypes)
+        Column(
+            modifier
+                .background(GlanceTheme.colors.surfaceVariant)
+                .cornerRadius(12.dp)
+                .clickable(actionStartActivity(openDayIntent(context, date)))
+                .padding(8.dp)
+        ) {
             Text(
-                text = value,
+                text = "$label · ${dateShort(date)}",
                 style = TextStyle(
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textPrimary()
+                    fontSize = 10.sp,
+                    color = GlanceTheme.colors.onSurfaceVariant
+                ),
+                maxLines = 1
+            )
+            Spacer(GlanceModifier.height(4.dp))
+            // Бейдж категории: цветная подложка + текст
+            Box(
+                GlanceModifier
+                    .background(tint(color, 0.22f))
+                    .cornerRadius(8.dp)
+                    .padding(horizontal = 6.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = categoryLabel(context, category),
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = GlanceTheme.colors.onSurface
+                    ),
+                    maxLines = 1
                 )
+            }
+            if (day?.isWorking == true) {
+                Spacer(GlanceModifier.height(3.dp))
+                Text(
+                    text = "${day.startTime}–${day.endTime}",
+                    style = TextStyle(
+                        fontSize = 11.sp,
+                        color = GlanceTheme.colors.onSurfaceVariant
+                    ),
+                    maxLines = 1
+                )
+            }
+            statusText(context, day, now)?.let { status ->
+                Spacer(GlanceModifier.height(2.dp))
+                Text(
+                    text = status,
+                    style = TextStyle(
+                        fontSize = 9.sp,
+                        color = GlanceTheme.colors.onSurfaceVariant
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+
+    /** Строка ближайшей смены: цветная точка + дата + категория/время. */
+    @Composable
+    private fun UpcomingRow(
+        context: Context,
+        date: LocalDate,
+        day: EffectiveDay,
+        shiftTypes: List<ShiftType>
+    ) {
+        Row(
+            GlanceModifier
+                .fillMaxWidth()
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                GlanceModifier
+                    .size(7.dp)
+                    .cornerRadius(4.dp)
+                    .background(ColorProvider(dayColor(day, shiftTypes)))
+            ) {}
+            Spacer(GlanceModifier.width(6.dp))
+            Text(
+                text = upcomingLabel(context, date),
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    color = GlanceTheme.colors.onSurfaceVariant
+                ),
+                modifier = GlanceModifier.defaultWeight(),
+                maxLines = 1
             )
             Text(
-                text = label,
-                style = TextStyle(fontSize = 10.sp, color = textSecondary())
+                text = dayLine(context, day),
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = GlanceTheme.colors.onSurface
+                ),
+                maxLines = 1
             )
+        }
+    }
+
+    /** Прогресс-бар часов за месяц для большого виджета. */
+    @Composable
+    private fun MonthProgressRow(
+        context: Context,
+        data: WidgetData,
+        stats: StatsResult
+    ) {
+        val normHours = data.month.lengthOfMonth() / 7.0 * 40.0
+        val progress = if (normHours > 0) {
+            (stats.totalHours / normHours).coerceIn(0.0, 1.0).toFloat()
+        } else 0f
+        val percent = (progress * 100).roundToInt()
+        Text(
+            text = "${context.getString(R.string.widget_stat_hours)} " +
+                "${stats.totalHours.roundToInt()}/${normHours.roundToInt()} " +
+                context.getString(R.string.widget_hours_unit) +
+                " · $percent%",
+            style = TextStyle(
+                fontSize = 11.sp,
+                color = GlanceTheme.colors.onSurfaceVariant
+            ),
+            maxLines = 1
+        )
+        Spacer(GlanceModifier.height(4.dp))
+        ProgressTrack(progress)
+    }
+
+    /** Полоса прогресса: трек surfaceVariant + заливка primary. */
+    @Composable
+    private fun ProgressTrack(progress: Float) {
+        val size = LocalSize.current
+        val barWidth = ((size.width - 24.dp) * progress).coerceAtLeast(0.dp)
+        Box(
+            GlanceModifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .cornerRadius(3.dp)
+                .background(GlanceTheme.colors.surfaceVariant)
+        ) {
+            if (progress > 0f) {
+                Box(
+                    GlanceModifier
+                        .width(barWidth)
+                        .fillMaxHeight()
+                        .cornerRadius(3.dp)
+                        .background(GlanceTheme.colors.primary)
+                ) {}
+            }
         }
     }
 
@@ -573,56 +687,19 @@ class ShiftWidget : GlanceAppWidget() {
         return context.getString(res)
     }
 
-    private fun dayColor(day: EffectiveDay?, shiftTypes: List<ShiftType>): ColorProvider {
-        val color = day?.shiftTypeId?.let { id ->
+    private fun dayColor(day: EffectiveDay?, shiftTypes: List<ShiftType>): Color {
+        return day?.shiftTypeId?.let { id ->
             shiftTypes.firstOrNull { it.id == id }?.color?.let { parseHex(it) }
         } ?: day?.let { ShiftColors.forCategory(it.category) }
             ?: ShiftColors.forCategory(ShiftCategory.OFF)
-        return ColorProvider(color)
     }
 
-    private fun categoryColor(category: ShiftCategory, shiftTypes: List<ShiftType>): ColorProvider {
-        val color = shiftTypes.firstOrNull { it.category == category }
-            ?.color?.let { parseHex(it) }
-            ?: ShiftColors.forCategory(category)
-        return ColorProvider(color)
-    }
+    /** Цвет с альфа-каналом для подложки бейджа. */
+    private fun tint(color: Color, alpha: Float): ColorProvider =
+        ColorProvider(color.copy(alpha = alpha))
 
     private fun parseHex(hex: String): Color? =
         runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
-
-    @Composable
-    private fun isDarkTheme(): Boolean {
-        val ctx = LocalContext.current
-        val nightMask = android.content.res.Configuration.UI_MODE_NIGHT_MASK
-        val nightYes = android.content.res.Configuration.UI_MODE_NIGHT_YES
-        return (ctx.resources.configuration.uiMode and nightMask) == nightYes
-    }
-
-    @Composable
-    private fun textPrimary() = ColorProvider(
-        if (isDarkTheme()) Color(0xFFECECEC) else Color(0xFF212121)
-    )
-
-    @Composable
-    private fun textSecondary() = ColorProvider(
-        if (isDarkTheme()) Color(0xFF9E9E9E) else Color(0xFF757575)
-    )
-
-    @Composable
-    private fun accentColor() = ColorProvider(
-        if (isDarkTheme()) Color(0xFFD0BCFF) else Color(0xFF6650A4)
-    )
-
-    @Composable
-    private fun dividerColor() = ColorProvider(
-        if (isDarkTheme()) Color(0xFF333333) else Color(0xFFEEEEEE)
-    )
-
-    @Composable
-    private fun progressTrackColor() = ColorProvider(
-        if (isDarkTheme()) Color(0xFF333333) else Color(0xFFE0E0E0)
-    )
 
 }
 
@@ -636,7 +713,7 @@ class ShiftWidgetMediumReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ShiftWidget()
 }
 
-/** Receiver большого виджета (4x4). */
+/** Receiver большого виджета (4x3). */
 class ShiftWidgetLargeReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ShiftWidget()
 }

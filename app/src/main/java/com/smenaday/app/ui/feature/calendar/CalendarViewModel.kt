@@ -13,6 +13,7 @@ import com.smenaday.app.core.database.entity.ReminderEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.R
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
+import com.smenaday.app.core.datastore.UiSettingsRepository
 import com.smenaday.app.core.domain.CurrentShiftResolver
 import com.smenaday.app.core.domain.StatsCalculator
 import com.smenaday.app.core.domain.StatsPeriod
@@ -54,7 +55,10 @@ data class CalendarUiState(
     val isLoading: Boolean = true,
     val month: YearMonth? = null,
     val currentShift: EffectiveDay? = null,
-    val nextShift: EffectiveDay? = null
+    val nextShift: EffectiveDay? = null,
+    val overlayName: String? = null,
+    val overlayCurrentShift: EffectiveDay? = null,
+    val overlayNextShift: EffectiveDay? = null
 )
 
 /** Кэш доменных данных для построения сетки месяца. */
@@ -76,7 +80,8 @@ data class DayCell(
     val inCurrentMonth: Boolean,
     val hasNotes: Boolean = false,
     val hasReminders: Boolean = false,
-    val colorHex: String? = null
+    val colorHex: String? = null,
+    val overlayColorHex: String? = null
 )
 
 /** Состояние нижнего меню для выбранного дня. */
@@ -85,14 +90,81 @@ data class DaySheetState(
     val effective: EffectiveDay?,
     val override: DayOverride?,
     val notes: List<Note>,
-    val reminders: List<Reminder> = emptyList()
+    val reminders: List<Reminder> = emptyList(),
+    /** Категория по циклу паттерна (без учёта override). */
+    val cycleCategory: ShiftCategory? = null,
+    /** Категория, выбранная в override (null — override нет). */
+    val overrideCategory: ShiftCategory? = null
 )
 
 class CalendarViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
+    private val uiSettingsRepository = UiSettingsRepository(application)
 
     private val profileFlow = db.profileDao().getAll().map { it.firstOrNull() }
+
+    /** Все профили (свой + импортированные) — для шторки «Профили». */
+    val profiles: StateFlow<List<Profile>> = db.profileDao().getAll()
+        .map { list -> list.map { it.toDomain() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // ---------- Overlay (второй профиль поверх календаря) ----------
+
+    /** id профиля-оверлея; null — наложение выключено. */
+    private val overlayIdFlow = MutableStateFlow<Long?>(null)
+    val overlayProfileId: StateFlow<Long?> = overlayIdFlow
+
+    fun setOverlayProfile(profileId: Long?) {
+        overlayIdFlow.value = profileId
+        viewModelScope.launch {
+            uiSettingsRepository.setOverlayProfileId(profileId)
+        }
+    }
+
+    private val overlayProfileFlow = overlayIdFlow.flatMapLatest { id ->
+        if (id == null) flowOf(null) else db.profileDao().getById(id)
+    }
+
+    private val overlayPatternFlow = overlayIdFlow.flatMapLatest { id ->
+        if (id == null) flowOf(null)
+        else db.shiftPatternDao().getByProfileId(id)
+    }
+
+    private val overlayTypesFlow = overlayIdFlow.flatMapLatest { id ->
+        if (id == null) flowOf(emptyList())
+        else db.shiftTypeDao().getShiftTypes(id)
+    }
+
+    private val overlayOverridesFlow = overlayIdFlow.flatMapLatest { id ->
+        if (id == null) flowOf(emptyList())
+        else db.dayOverrideDao().getOverridesForMonth(id, 0L, Long.MAX_VALUE)
+    }
+
+    /** Кэш данных профиля-оверлея (null — оверлей выключен или нет паттерна). */
+    val overlayCache: StateFlow<CalendarCache?> = combine(
+        overlayProfileFlow, overlayPatternFlow, overlayTypesFlow, overlayOverridesFlow
+    ) { p, pattern, types, overrides ->
+        if (p == null || pattern == null) {
+            null
+        } else {
+            CalendarCache(
+                profile = p.toDomain(),
+                pattern = pattern.toDomain(),
+                shiftTypes = types.map { it.toDomain() },
+                overrides = overrides.map { it.toDomain() }
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    init {
+        // Восстанавливаем сохранённый выбор оверлея из DataStore
+        viewModelScope.launch {
+            uiSettingsRepository.settings.first().overlayProfileId?.let {
+                overlayIdFlow.value = it
+            }
+        }
+    }
 
     private val patternFlow = profileFlow.flatMapLatest { p ->
         if (p == null) flowOf(null)
@@ -178,22 +250,31 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 overrides = c.overrides,
                 shiftTypes = c.shiftTypes
             )
+            val dayOverride = c.overrides.firstOrNull {
+                it.dateUtc == DateTimeConverters.localDateToUtcMillis(date)
+            }
             DaySheetState(
                 date = date,
                 effective = effective,
-                override = c.overrides.firstOrNull {
-                    it.dateUtc == DateTimeConverters.localDateToUtcMillis(date)
-                },
+                override = dayOverride,
                 notes = c.notes[date].orEmpty(),
                 reminders = reminders
                     .filter { it.dateUtc == DateTimeConverters.localDateToUtcMillis(date) }
-                    .map { it.toDomain() }
+                    .map { it.toDomain() },
+                cycleCategory = c.pattern?.let {
+                    ShiftCalculator.cycleCategory(date, it)
+                },
+                overrideCategory = dayOverride?.shiftTypeId?.let { id ->
+                    c.shiftTypes.firstOrNull { it.id == id }?.category
+                }
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val uiState: StateFlow<CalendarUiState> = combine(currentMonth, cache) { month, c ->
-        buildUiState(month, c)
+    val uiState: StateFlow<CalendarUiState> = combine(
+        currentMonth, cache, overlayCache
+    ) { month, c, overlay ->
+        buildUiState(month, c, overlay)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -492,17 +573,27 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
      * автоматически «протухает» (новый экземпляр кэша).
      */
     private val monthCellsCache = object :
-        LinkedHashMap<Pair<CalendarCache, YearMonth>, List<DayCell>>(16, 0.75f, true) {
+        LinkedHashMap<Triple<CalendarCache, CalendarCache?, YearMonth>, List<DayCell>>(16, 0.75f, true) {
         override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<Pair<CalendarCache, YearMonth>, List<DayCell>>?
+            eldest: MutableMap.MutableEntry<Triple<CalendarCache, CalendarCache?, YearMonth>, List<DayCell>>?
         ): Boolean = size > 12
     }
 
-    fun buildMonthDaysCached(yearMonth: YearMonth, c: CalendarCache): List<DayCell> =
-        monthCellsCache.getOrPut(c to yearMonth) { buildMonthDays(yearMonth, c) }
+    fun buildMonthDaysCached(
+        yearMonth: YearMonth,
+        c: CalendarCache,
+        overlay: CalendarCache? = null
+    ): List<DayCell> =
+        monthCellsCache.getOrPut(Triple(c, overlay, yearMonth)) {
+            buildMonthDays(yearMonth, c, overlay)
+        }
 
     /** Строит ячейки сетки для месяца (6 недель x 7 дней, понедельник — первый). */
-    fun buildMonthDays(yearMonth: YearMonth, c: CalendarCache): List<DayCell> {
+    fun buildMonthDays(
+        yearMonth: YearMonth,
+        c: CalendarCache,
+        overlay: CalendarCache? = null
+    ): List<DayCell> {
         val firstOfMonth = yearMonth.atDay(1)
         // Смещение первого дня: понедельник = 0
         val leadingBlanks = (firstOfMonth.dayOfWeek.value - 1).mod(7)
@@ -533,6 +624,16 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             val typeColor = effective?.shiftTypeId?.let { id ->
                 c.shiftTypes.firstOrNull { it.id == id }?.color
             }
+            // Смена профиля-оверлея на ту же дату (если включён)
+            val overlayEffective = overlay?.let {
+                ShiftCalculator.getEffectiveDay(
+                    profileId = it.profile.id,
+                    date = date,
+                    pattern = it.pattern,
+                    overrides = it.overrides,
+                    shiftTypes = it.shiftTypes
+                )
+            }
             cells += DayCell(
                 date = date,
                 dayOfMonth = d,
@@ -542,7 +643,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 inCurrentMonth = true,
                 hasNotes = !c.notes[date].isNullOrEmpty(),
                 hasReminders = date in c.reminderDates,
-                colorHex = typeColor
+                colorHex = typeColor,
+                overlayColorHex = overlayColorHex(overlayEffective, overlay?.shiftTypes.orEmpty())
             )
         }
         // Хвост до кратного 7
@@ -565,7 +667,21 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         return cells
     }
 
-    private fun buildUiState(month: YearMonth, c: CalendarCache?): CalendarUiState {
+    /** Цвет полоски оверлея: цвет типа смены, иначе цвет категории. */
+    private fun overlayColorHex(eff: EffectiveDay?, types: List<ShiftType>): String? {
+        if (eff == null || !eff.isWorking) return null
+        eff.shiftTypeId?.let { id ->
+            types.firstOrNull { it.id == id }?.color
+        }?.let { return it }
+        val argb = ShiftColors.forCategory(eff.category).toArgb()
+        return String.format("#%06X", 0xFFFFFF and argb)
+    }
+
+    private fun buildUiState(
+        month: YearMonth,
+        c: CalendarCache?,
+        overlay: CalendarCache? = null
+    ): CalendarUiState {
         if (c == null) return CalendarUiState(isLoading = true)
 
         val now = LocalDateTime.now()
@@ -576,11 +692,27 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             overrides = c.overrides,
             shiftTypes = c.shiftTypes
         )
+        var overlayCurrent: EffectiveDay? = null
+        var overlayNext: EffectiveDay? = null
+        if (overlay != null) {
+            val (oc, on) = CurrentShiftResolver.getCurrentAndNext(
+                now = now,
+                profileId = overlay.profile.id,
+                pattern = overlay.pattern,
+                overrides = overlay.overrides,
+                shiftTypes = overlay.shiftTypes
+            )
+            overlayCurrent = oc
+            overlayNext = on
+        }
         return CalendarUiState(
             isLoading = false,
             month = month,
             currentShift = current,
-            nextShift = next
+            nextShift = next,
+            overlayName = overlay?.profile?.name,
+            overlayCurrentShift = overlayCurrent,
+            overlayNextShift = overlayNext
         )
     }
 

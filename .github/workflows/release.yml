@@ -71,6 +71,27 @@ jobs:
           echo "file=$FINAL" >> "$GITHUB_OUTPUT"
           echo "APK=$FINAL | SHA-256=$SHA"
 
+      - name: Extract changelog section for this version
+        id: notes
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          # Вырезаем секцию "## [VERSION]" из CHANGELOG.md до следующего заголовка
+          NOTES=$(awk -v v="## [$VERSION]" '
+            index($0, v) == 1 { f = 1; next }
+            /^## \[/ && f { exit }
+            f { print }
+          ' CHANGELOG.md)
+          if [ -z "$NOTES" ]; then
+            NOTES="Изменения см. в [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)"
+          fi
+          {
+            echo "notes<<CHANGELOG_EOF"
+            echo "$NOTES"
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "--- Notes for $VERSION ---"
+          echo "$NOTES"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -87,7 +108,9 @@ jobs:
             - Stable: `com.smenaday.app` 
             - Beta: `com.smenaday.app.beta` (ставится рядом со stable)
 
-            Обновление через [Obtainium](https://github.com/ImranR98/Obtainium) или вручную APK.
+            Обновление через [Obtainium](https://github.com/ImranR98/Obtainium) или вручную APK — устанавливайте поверх текущей версии, не удаляя приложение.
+
+            ${{ steps.notes.outputs.notes }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

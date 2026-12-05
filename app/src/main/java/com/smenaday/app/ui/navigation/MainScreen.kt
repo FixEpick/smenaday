@@ -1,5 +1,6 @@
 package com.smenaday.app.ui.navigation
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -95,10 +96,12 @@ fun MainScreen(
         }
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-            when (selectedTab) {
-                TAB_CALENDAR -> CalendarScreen(viewModel, openDate = openDate)
-                TAB_STATS -> StatsScreen()
-                TAB_SETTINGS -> SettingsScreen()
+            Crossfade(targetState = selectedTab, label = "tabFade") { tab ->
+                when (tab) {
+                    TAB_CALENDAR -> CalendarScreen(viewModel, openDate = openDate)
+                    TAB_STATS -> StatsScreen()
+                    TAB_SETTINGS -> SettingsScreen()
+                }
             }
         }
     }

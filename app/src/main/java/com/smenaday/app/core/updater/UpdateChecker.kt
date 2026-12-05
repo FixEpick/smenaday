@@ -46,7 +46,7 @@ object UpdateChecker {
         }
 
         val info = try {
-            withContext(Dispatchers.IO) { fetchLatest() }
+            fetchLatest()
         } catch (t: Throwable) {
             android.util.Log.w("UpdateChecker", "fetch failed", t)
             null
@@ -81,20 +81,21 @@ object UpdateChecker {
 
     // ---------- internals ----------
 
-    private fun fetchLatest(): UpdateInfo? {
+    /** Вся работа с HttpURLConnection — строго на Dispatchers.IO. */
+    private suspend fun fetchLatest(): UpdateInfo? = withContext(Dispatchers.IO) {
         val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8000
             readTimeout = 8000
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "SmenadayApp")
         }
-        return try {
-            if (conn.responseCode != 200) return null
+        try {
+            if (conn.responseCode != 200) return@withContext null
             val body = conn.inputStream.bufferedReader().readText()
             val json = JSONObject(body)
             val tag = json.optString("tag_name").removePrefix("v")
             val url = json.optString("html_url")
-            if (tag.isEmpty() || url.isEmpty()) return null
+            if (tag.isEmpty() || url.isEmpty()) return@withContext null
             UpdateInfo(version = tag, url = url, sha256 = extractSha256(json))
         } finally {
             conn.disconnect()

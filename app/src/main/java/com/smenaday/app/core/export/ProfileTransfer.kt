@@ -10,11 +10,13 @@ import com.smenaday.app.core.database.entity.ProfileSettingsEntity
 import com.smenaday.app.core.database.entity.ReminderEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
+import com.smenaday.app.core.domain.DateTimeConverters
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.time.YearMonth
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -42,8 +44,14 @@ object ProfileTransfer {
         encodeDefaults = true
     }
 
+    /** Компактный JSON для QR-payload — меньше байт до сжатия. */
+    private val compactJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
     /** Максимальная длина Base64-payload для QR (чтобы кодировался надёжно). */
-    private const val QR_PAYLOAD_LIMIT = 1800
+    private const val QR_PAYLOAD_LIMIT = 1000
 
     // ---------- Export ----------
 
@@ -55,9 +63,22 @@ object ProfileTransfer {
         return json.encodeToString(ProfileExport.serializer(), buildTransfer(db, profile))
     }
 
-    /** Сжатый Base64-payload для QR-кода. null — данных слишком много для QR. */
+    /**
+     * Сжатый Base64-payload для QR-кода. null — данных слишком много для QR.
+     * В QR попадают только overrides начиная с текущего месяца —
+     * исторические больничные/отпуска не нужны для переноса графика.
+     */
     suspend fun exportQrPayload(context: Context): String? {
-        val raw = exportJson(context).toByteArray(Charsets.UTF_8)
+        val db = AppDatabase.getInstance(context)
+        val profile = db.profileDao().getAll().first().firstOrNull()
+            ?: throw IllegalStateException("No profile")
+        val monthStartUtc = DateTimeConverters.localDateToUtcMillis(
+            YearMonth.now().atDay(1)
+        )
+        val transfer = buildTransfer(db, profile, overridesFromUtc = monthStartUtc)
+        val raw = compactJson.encodeToString(
+            ProfileExport.serializer(), transfer
+        ).toByteArray(Charsets.UTF_8)
         val compressed = ByteArrayOutputStream().use { bos ->
             GZIPOutputStream(bos).use { it.write(raw) }
             bos.toByteArray()
@@ -362,13 +383,15 @@ object ProfileTransfer {
 
     private suspend fun buildTransfer(
         db: AppDatabase,
-        profile: ProfileEntity
+        profile: ProfileEntity,
+        overridesFromUtc: Long? = null
     ): ProfileExport {
         val pid = profile.id
         val settings = db.profileSettingsDao().getByProfileId(pid).first()
         val pattern = db.shiftPatternDao().getByProfileId(pid).first()
         val types = db.shiftTypeDao().getShiftTypes(pid).first()
         val overrides = db.dayOverrideDao().getAllByProfile(pid)
+            .filter { overridesFromUtc == null || it.dateUtc >= overridesFromUtc }
 
         // Индекс типа смены в массиве — для связи override -> shiftType
         val typeIndex = types.mapIndexed { i, t -> t.id to i }.toMap()

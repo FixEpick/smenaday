@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="250dp"
+    android:height="110dp"
+    android:viewportWidth="250"
+    android:viewportHeight="110">
+    <path
+        android:fillColor="#F5F5F5"
+        android:pathData="M8,8 h234 a8,8 0 0 1 8,8 v86 a8,8 0 0 1 -8,8 h-234 a8,8 0 0 1 -8,-8 v-86 a8,8 0 0 1 8,-8 z" />
+    <!-- Карточка «Сегодня» -->
+    <path
+        android:fillColor="#E8E8E8"
+        android:pathData="M16,16 h104 a6,6 0 0 1 6,6 v56 a6,6 0 0 1 -6,6 h-104 a6,6 0 0 1 -6,-6 v-56 a6,6 0 0 1 6,-6 z" />
+    <path
+        android:fillColor="#6750A4"
+        android:pathData="M24,24 h40 a4,4 0 0 1 4,4 v4 a4,4 0 0 1 -4,4 h-40 a4,4 0 0 1 -4,-4 v-4 a4,4 0 0 1 4,-4 z" />
+    <path
+        android:fillColor="#9E9E9E"
+        android:pathData="M24,40 h60 v4 h-60 z" />
+    <path
+        android:fillColor="#757575"
+        android:pathData="M24,52 h44 v4 h-44 z" />
+    <!-- Карточка «Завтра» -->
+    <path
+        android:fillColor="#E8E8E8"
+        android:pathData="M130,16 h104 a6,6 0 0 1 6,6 v56 a6,6 0 0 1 -6,6 h-104 a6,6 0 0 1 -6,-6 v-56 a6,6 0 0 1 6,-6 z" />
+    <path
+        android:fillColor="#4A7C59"
+        android:pathData="M138,24 h40 a4,4 0 0 1 4,4 v4 a4,4 0 0 1 -4,4 h-40 a4,4 0 0 1 -4,-4 v-4 a4,4 0 0 1 4,-4 z" />
+    <path
+        android:fillColor="#9E9E9E"
+        android:pathData="M138,40 h60 v4 h-60 z" />
+    <path
+        android:fillColor="#757575"
+        android:pathData="M138,52 h44 v4 h-44 z" />
+    <!-- Прогресс-бар -->
+    <path
+        android:fillColor="#E0E0E0"
+        android:pathData="M16,88 h218 v6 h-218 z" />
+    <path
+        android:fillColor="#6750A4"
+        android:pathData="M16,88 h120 v6 h-120 z" />
+</vector>

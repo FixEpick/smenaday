@@ -66,6 +66,20 @@ object ShiftCalculator {
         )
     }
 
+    /** Категория дня по циклу паттерна (без учёта DayOverride). */
+    fun cycleCategory(date: LocalDate, pattern: ShiftPattern): ShiftCategory {
+        if (pattern.startDateUtc > 0 &&
+            DateTimeConverters.localDateToUtcMillis(date) < pattern.startDateUtc
+        ) {
+            return ShiftCategory.OFF
+        }
+        val anchorDate = DateTimeConverters.utcMillisToLocalDate(pattern.anchorDateUtc)
+        val dayOffset = date.toEpochDay() - anchorDate.toEpochDay()
+        val cycleIndex = Math.floorMod(dayOffset, pattern.cycleLength.toLong()).toInt()
+        val categories = parseSequence(pattern.sequence)
+        return categories[cycleIndex % categories.size]
+    }
+
     private fun buildEffectiveDay(
         date: LocalDate,
         shiftType: ShiftType?,

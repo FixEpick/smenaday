@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -19,13 +20,16 @@ enum class AppLanguage { SYSTEM, RU, EN }
 data class UiSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
-    val language: AppLanguage = AppLanguage.SYSTEM
+    val language: AppLanguage = AppLanguage.SYSTEM,
+    /** id профиля-оверлея в календаре; null — наложение выключено. */
+    val overlayProfileId: Long? = null
 )
 
 object UiSettingsKeys {
     val THEME_MODE = stringPreferencesKey("theme_mode")
     val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
     val APP_LANGUAGE = stringPreferencesKey("app_language")
+    val OVERLAY_PROFILE_ID = longPreferencesKey("overlay_profile_id")
 }
 
 class UiSettingsRepository(private val context: Context) {
@@ -38,7 +42,8 @@ class UiSettingsRepository(private val context: Context) {
             dynamicColor = prefs[UiSettingsKeys.DYNAMIC_COLOR] ?: false,
             language = prefs[UiSettingsKeys.APP_LANGUAGE]
                 ?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() }
-                ?: AppLanguage.SYSTEM
+                ?: AppLanguage.SYSTEM,
+            overlayProfileId = prefs[UiSettingsKeys.OVERLAY_PROFILE_ID]
         )
     }
 
@@ -52,5 +57,12 @@ class UiSettingsRepository(private val context: Context) {
 
     suspend fun setLanguage(language: AppLanguage) {
         context.dataStore.edit { it[UiSettingsKeys.APP_LANGUAGE] = language.name }
+    }
+
+    suspend fun setOverlayProfileId(profileId: Long?) {
+        context.dataStore.edit {
+            if (profileId == null) it.remove(UiSettingsKeys.OVERLAY_PROFILE_ID)
+            else it[UiSettingsKeys.OVERLAY_PROFILE_ID] = profileId
+        }
     }
 }

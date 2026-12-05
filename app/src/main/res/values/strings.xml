@@ -15,7 +15,7 @@
     <string name="theme_system">Системная</string>
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
-    <string name="dynamic_color">Динамические цвета (Material You)</string>
+    <string name="dynamic_color">Динамические цвета</string>
     <string name="language">Язык</string>
     <string name="lang_system">Системный</string>
     <string name="lang_ru">Русский</string>
@@ -58,13 +58,18 @@
     <string name="overtime">Переработка</string>
     <string name="by_shift_type">По типам смен</string>
     <string name="forecast_prefix">Прогноз на</string>
-    <string name="forecast_text">Прогноз на %1$s: ~ %2$d ч, ~ %3$s</string>
+    <string name="forecast_text">Прогноз на %1$s: ~ %2$d ч, ~ %3$s</string>
     <string name="shifts_by_month">Смены по месяцам</string>
     <string name="earnings_by_month">Заработок по месяцам</string>
     <string name="chart_mode_shifts">Смены</string>
     <string name="chart_mode_money">Деньги</string>
     <string name="shifts_short">см.</string>
     <string name="hours_short">ч.</string>
+    <string name="rate_per_hour">%1$s/ч</string>
+    <string name="rate_per_shift">%1$s/смена</string>
+    <string name="rate_per_month">%1$s/мес</string>
+    <string name="rate_salary">Оклад</string>
+    <string name="no_pay">Без оплаты</string>
     <string name="export_pdf">Сохранить в PDF</string>
     <string name="pdf_stats_line">Часов: %1$s · На руки: %2$s</string>
     <string name="cycle_start_label">С какого дня цикла начинается «сегодня»?</string>
@@ -74,6 +79,7 @@
     <string name="loading">Загрузка…</string>
     <string name="no_shift">нет смены</string>
     <string name="next_prefix">Далее</string>
+    <string name="next_prefix_dated">Далее (%1$s)</string>
     <string name="today_prefix">Сегодня</string>
     <string name="shift_time_range">%1$s (%2$s - %3$s)</string>
 
@@ -155,6 +161,8 @@
     <string name="perm_battery_optimization">Оптимизация батареи</string>
     <string name="perm_battery_disabled">Оптимизация батареи отключена</string>
     <string name="perm_battery_disable">Отключить оптимизацию</string>
+    <string name="perm_battery_hint">Чтобы будильники не пропускались, откройте раздел «Батарея» (или «Расход заряда») и выберите «Без ограничений».</string>
+    <string name="perm_battery_go_settings">Перейти в настройки</string>
     <string name="notif_channel_alarms">Будильники смен</string>
     <string name="notif_channel_alarms_desc">Уведомления о приближении смены</string>
     <string name="notif_channel_reminders">Напоминания</string>
@@ -170,6 +178,7 @@
     <string name="widget_today">Сегодня</string>
     <string name="widget_tomorrow">Завтра</string>
     <string name="widget_next_shift">Следующая смена</string>
+    <string name="widget_next">Далее</string>
     <string name="widget_left">осталось %1$s</string>
     <string name="widget_in">через %1$s</string>
     <string name="widget_net_pay">На руки</string>
@@ -180,7 +189,7 @@
     <string name="widget_shifts_unit">см</string>
     <string name="widget_no_data">Нет данных</string>
     <string name="widget_upcoming">Ближайшие смены</string>
-    <string name="widget_desc_small">Смена — маленький (2×2)</string>
+    <string name="widget_desc_small">Смена — компактный (2×1)</string>
     <string name="widget_desc_medium">Смена — средний (4×2)</string>
     <string name="widget_desc_large">Смена — большой (4×3)</string>
 
@@ -196,7 +205,7 @@
     <string name="restore_confirm_yes">Да</string>
     <string name="restore_success">Данные успешно восстановлены</string>
     <string name="restore_failed">Не удалось восстановить: %1$s</string>
-    <string name="sync_send">Принять профиль (Wi-Fi)</string>
+    <string name="sync_send">Синхронизация по Wi-Fi (Показать QR)</string>
     <string name="sync_scan">Сканировать для синхронизации</string>
     <string name="sync_send_title">Отправка профиля</string>
     <string name="sync_dialog_hint">Отсканируйте этот код на другом телефоне в той же Wi-Fi сети</string>
@@ -219,10 +228,13 @@
     <string name="pdf_year_total">ВСЕГО ЗА ГОД: %1$d смен, %2$s, %3$s</string>
     <string name="export_profile">Экспортировать профиль</string>
     <string name="import_profile">Импортировать профиль</string>
-    <string name="share_qr">Поделиться QR-кодом</string>
+    <string name="share_qr">Мой QR-код профиля</string>
     <string name="scan_qr">Сканировать QR-код</string>
     <string name="qr_scan_failed">Не удалось открыть сканер QR-кодов</string>
     <string name="qr_scan_invalid">QR-код не содержит профиль СменаДэй</string>
+    <string name="qr_scan_unrecognized">Не удалось распознать код</string>
+    <string name="qr_scan_bad_format">Неверный формат QR-кода. Отсканируйте код из SmenaDay</string>
+    <string name="sync_connect_failed">Не удалось подключиться. Убедитесь, что оба устройства в одной Wi-Fi сети</string>
     <string name="export_success">Профиль экспортирован</string>
     <string name="export_failed">Не удалось экспортировать</string>
     <string name="import_success">Профиль импортирован</string>
@@ -234,11 +246,62 @@
     <string name="import_add_new">Добавить как новый</string>
     <string name="import_cancel">Отмена</string>
     <string name="qr_title">Поделиться профилем</string>
-    <string name="qr_too_large">Профиль слишком большой для QR-кода. Используйте экспорт в файл.</string>
+    <string name="qr_too_large">Слишком много данных для QR-кода.\n\nПожалуйста, используйте передачу по Wi-Fi или «Экспорт профиля» в файл.</string>
     <string name="qr_hint">Отсканируйте код в приложении «СменаДэй» на другом устройстве</string>
+    <string name="profiles_title">Профили</string>
+    <string name="profile_main">Основной профиль</string>
+    <string name="show_in_calendar">Показывать в календаре</string>
+
+    <!-- Settings subtitles -->
+    <string name="export_profile_sub">Сохранить в файл для передачи</string>
+    <string name="import_profile_sub">Загрузить профиль из файла</string>
+    <string name="scan_qr_sub">Считать QR-код для импорта или Wi-Fi-синхронизации</string>
+    <string name="share_qr_sub">Показать QR-код профиля для другого телефона</string>
+    <string name="auto_backup_weekly_sub">Раз в неделю сохранять копию в память телефона</string>
+    <string name="backup_now_sub">Создать копию данных прямо сейчас</string>
+    <string name="restore_backup_sub">Загрузить данные из файла бэкапа</string>
+    <string name="sync_send_sub">Передать график рядом стоящему телефону без интернета</string>
+    <string name="export_ics_sub">Добавить смены в Google Календарь</string>
+    <string name="perm_exact_alarms_sub">Точное время срабатывания будильника</string>
+    <string name="perm_battery_optimization_sub">Чтобы система не усыпляла приложение</string>
+    <string name="perm_notifications_sub">Уведомления о сменах и напоминаниях</string>
+
+    <!-- Help -->
+    <string name="section_help">Помощь</string>
+    <string name="help_title">Помощь и инструкции</string>
+    <string name="help_button">Помощь и инструкции</string>
+    <string name="help_button_sub">Ответы на частые вопросы</string>
+    <string name="help_widget_q">Как добавить виджет?</string>
+    <string name="help_widget_a">Зажмите пустое место на рабочем столе → «Виджеты» → SmenaDay. Выберите размер и перетащите виджет на экран.</string>
+    <string name="help_transfer_q">Как передать график семье?</string>
+    <string name="help_transfer_a">Настройки → «Синхронизация по Wi-Fi» (телефон рядом, без интернета) или «Мой QR-код профиля» — отсканируйте код на другом устройстве.</string>
+    <string name="help_alarm_q">Как сделать, чтобы будильник не пропускался?</string>
+    <string name="help_alarm_a">Настройки → «Будильники и уведомления» → отключите оптимизацию батареи и разрешите точные будильники.</string>
+    <string name="help_ics_q">Как добавить смены в календарь телефона?</string>
+    <string name="help_ics_a">Настройки → «Экспорт в календарь (.ics)» — сохраните файл и откройте его в Google Календаре.</string>
+    <string name="help_backup_q">Как защитить данные?</string>
+    <string name="help_backup_a">Включите «Автоматический бэкап» — копия данных будет сохраняться раз в неделю в память телефона.</string>
+
+    <!-- About -->
+    <string name="about_title">О приложении</string>
+    <string name="about_button_sub">Версия, обновления и лицензии</string>
+    <string name="about_version_db">Версия %1$s · схема БД %2$d</string>
+    <string name="about_updates_title">Обновления</string>
+    <string name="about_updates_sub">Проверить наличие новой версии</string>
+    <string name="about_check_updates">Проверить обновления</string>
+    <string name="about_checking">Проверка…</string>
+    <string name="about_up_to_date">У вас последняя версия</string>
+    <string name="about_privacy">Политика конфиденциальности</string>
+    <string name="about_privacy_sub">Приложение работает полностью офлайн</string>
+    <string name="about_privacy_text">Приложение работает полностью офлайн. Мы не собираем ваши данные, не используем аналитику и не передаем информацию третьим лицам.</string>
+    <string name="about_licenses">Лицензии</string>
+    <string name="about_licenses_text">SmenaDay использует AndroidX, Kotlin, Jetpack Compose, Room, WorkManager, Glance, ZXing, NanoHTTPD — все по лицензии Apache 2.0.</string>
 
     <!-- Updates -->
     <string name="update_available">Доступно обновление %1$s</string>
     <string name="update_download">Скачать</string>
     <string name="update_sha256">SHA-256: %1$s</string>
+    <string name="share_pdf">Поделиться PDF</string>
+    <string name="save_pdf">Сохранить в файл</string>
+    <string name="pdf_generating">Создание PDF…</string>
 </resources>

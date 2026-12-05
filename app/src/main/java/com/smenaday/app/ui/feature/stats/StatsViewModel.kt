@@ -14,12 +14,21 @@ import com.smenaday.app.core.domain.ForecastCalculator
 import com.smenaday.app.core.domain.StatsCalculator
 import com.smenaday.app.core.domain.StatsPeriod
 import com.smenaday.app.core.domain.StatsResult
+import com.smenaday.app.core.domain.ShiftCalculator
+import com.smenaday.app.core.domain.WORKING_CATEGORIES
+import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.domain.DayOverride
 import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.core.model.domain.ProfileSettings
 import com.smenaday.app.core.model.domain.ShiftPattern
 import com.smenaday.app.core.model.domain.ShiftType
+import com.smenaday.app.core.export.MonthPdfExporter
+import com.smenaday.app.core.export.PdfDayCell
+import com.smenaday.app.core.export.PdfLegendItem
+import com.smenaday.app.ui.theme.ShiftColors
+import com.smenaday.app.ui.util.monthTitle
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +46,10 @@ import java.util.Locale
 
 data class CategoryStats(
     val category: ShiftCategory,
+    val displayName: String,
+    val payMethod: PayMethod?,
+    val payAmount: Double?,
+    val isPaid: Boolean,
     val shifts: Int,
     val hours: Double,
     val pay: Double
@@ -68,7 +81,8 @@ data class StatsUiState(
     val forecastHours: Double = 0.0,
     val forecastNetPay: Double = 0.0,
     val forecastMonth: java.time.Month? = null,
-    val monthlyShifts: List<MonthBar> = emptyList()
+    val monthlyShifts: List<MonthBar> = emptyList(),
+    val taxPercent: Double = 13.0
 )
 
 class StatsViewModel(application: Application) : AndroidViewModel(application) {
@@ -166,9 +180,14 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         }
         val result = StatsCalculator.calculateStats(period, p, shiftTypes, pat, ovs, s)
 
-        // Разбивка по категориям: прогоняем калькулятор с одним типом за раз
+        // Разбивка по категориям: прогоняем калькулятор с одним типом за раз.
+        // Показываем только реально используемые оплачиваемые типы смен —
+        // выходные/отпуска без оплаты в список не попадают.
         val categories = ShiftCategory.entries.mapNotNull { category ->
             val type = shiftTypes.firstOrNull { it.category == category } ?: return@mapNotNull null
+            val unpaidOffDay = category !in WORKING_CATEGORIES &&
+                (type.payMethod == PayMethod.NONE || !type.isPaid)
+            if (unpaidOffDay) return@mapNotNull null
             val single = StatsCalculator.calculateStats(
                 period, p, listOf(type), pat, ovs, s
             )
@@ -177,6 +196,10 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 CategoryStats(
                     category = category,
+                    displayName = type.displayName,
+                    payMethod = type.payMethod,
+                    payAmount = type.payAmount,
+                    isPaid = type.isPaid,
                     shifts = single.totalShifts,
                     hours = single.totalHours,
                     pay = single.basePay + single.nightPay + single.overtimePay
@@ -230,7 +253,8 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             forecastHours = forecast?.totalHours ?: 0.0,
             forecastNetPay = forecast?.netPay ?: 0.0,
             forecastMonth = forecast?.let { month.plusMonths(1).month },
-            monthlyShifts = monthlyShifts
+            monthlyShifts = monthlyShifts,
+            taxPercent = s?.taxPercent ?: 13.0
         )
     }
 
@@ -292,6 +316,101 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             currency = s?.currencySymbol ?: "₽",
             appName = "Smenaday",
             labels = labels
+        )
+    }
+
+    /**
+     * Генерация PDF календаря за месяц (как кнопка печати в календаре).
+     * null — нет профиля/паттерна.
+     */
+    suspend fun exportMonthPdf(month: YearMonth): ByteArray? {
+        val d = data.first()
+        val profileEntity = d.profile ?: return null
+        val patternEntity = d.pattern ?: return null
+        val p = profileEntity.toDomain()
+        val s = d.settings?.toDomain()
+        val pat = patternEntity.toDomain()
+        val shiftTypes = d.types.map { it.toDomain() }
+        val ovs = d.overrides.map { it.toDomain() }
+
+        val today = LocalDate.now()
+        val first = month.atDay(1)
+        val leading = (first.dayOfWeek.value - 1).mod(7)
+        val daysInMonth = month.lengthOfMonth()
+
+        fun cellFor(date: LocalDate, inMonth: Boolean, dayOfMonth: Int): PdfDayCell {
+            val eff = if (inMonth) {
+                ShiftCalculator.getEffectiveDay(
+                    profileId = p.id, date = date, pattern = pat,
+                    overrides = ovs, shiftTypes = shiftTypes
+                )
+            } else null
+            val isOff = eff?.category == ShiftCategory.OFF
+            val colorInt = eff?.let {
+                val hex = it.shiftTypeId?.let { id ->
+                    shiftTypes.firstOrNull { t -> t.id == id }?.color
+                }
+                hex?.let { h ->
+                    runCatching { android.graphics.Color.parseColor(h) }.getOrNull()
+                } ?: ShiftColors.forCategory(it.category).toArgb()
+            }
+            return PdfDayCell(
+                dayOfMonth = dayOfMonth,
+                inMonth = inMonth,
+                isToday = inMonth && date == today,
+                isWeekend = date.dayOfWeek.value >= 6,
+                shiftColor = if (isOff) null else colorInt,
+                isOff = isOff
+            )
+        }
+
+        val pdfDays = mutableListOf<PdfDayCell>()
+        for (i in 0 until leading) {
+            val date = first.minusDays((leading - i).toLong())
+            pdfDays += cellFor(date, inMonth = false, dayOfMonth = date.dayOfMonth)
+        }
+        for (day in 1..daysInMonth) {
+            val date = month.atDay(day)
+            pdfDays += cellFor(date, inMonth = true, dayOfMonth = day)
+        }
+        val remainder = pdfDays.size % 7
+        if (remainder != 0) {
+            val last = month.atDay(daysInMonth)
+            for (i in 1..(7 - remainder)) {
+                val date = last.plusDays(i.toLong())
+                pdfDays += cellFor(date, inMonth = false, dayOfMonth = date.dayOfMonth)
+            }
+        }
+
+        val stats = StatsCalculator.calculateStats(
+            StatsPeriod(month.atDay(1), month.plusMonths(1).atDay(1)),
+            p, shiftTypes, pat, ovs, s
+        )
+        val app = getApplication<Application>()
+        val statsLine = app.getString(
+            com.smenaday.app.R.string.pdf_stats_line,
+            "%.1f".format(stats.totalHours),
+            formatMoney(stats.netPay, s?.currencySymbol)
+        )
+        val legend = shiftTypes.map { t ->
+            PdfLegendItem(
+                color = runCatching { android.graphics.Color.parseColor(t.color) }
+                    .getOrNull() ?: ShiftColors.forCategory(t.category).toArgb(),
+                name = t.displayName.ifBlank { t.category.name }
+            )
+        }
+        val weekdayLabels = (1..7).map { day ->
+            java.time.DayOfWeek.of(day)
+                .getDisplayName(TextStyle.SHORT, Locale.getDefault())
+        }
+        return MonthPdfExporter.buildPdf(
+            monthTitle = monthTitle(month, Locale.getDefault()),
+            profileName = p.name,
+            weekdayLabels = weekdayLabels,
+            days = pdfDays,
+            legend = legend,
+            statsLine = statsLine,
+            appName = "Smenaday"
         )
     }
 

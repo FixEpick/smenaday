@@ -67,6 +67,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
         }
         release {
             // Минификацию включим после добавления ProGuard-правил для Room/Glance/Compose.

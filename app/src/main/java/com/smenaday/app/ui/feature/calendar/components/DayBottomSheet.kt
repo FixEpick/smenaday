@@ -1,11 +1,16 @@
 package com.smenaday.app.ui.feature.calendar.components
 
 import android.app.TimePickerDialog
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -46,11 +50,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.smenaday.app.R
 import com.smenaday.app.core.domain.DateTimeConverters
@@ -71,7 +76,7 @@ import java.util.Locale
 
 private const val MAX_NOTES = 3
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DayBottomSheet(
     state: DaySheetState,
@@ -81,6 +86,7 @@ fun DayBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val date = state.date
 
     // Локальное UI-состояние, синхронизируемое с потоком БД
@@ -100,12 +106,10 @@ fun DayBottomSheet(
         mutableStateOf(state.override?.manualAlarmTime == null)
     }
     var newNoteText by remember { mutableStateOf("") }
+    var showNoteDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
     var reminderMessage by remember { mutableStateOf("") }
     var reminderTime by remember { mutableStateOf("08:00") }
-    val noteTexts = remember(state.notes.map { it.id to it.text }) {
-        state.notes.associate { it.id to it.text }.toMutableMap()
-    }
 
     val selectedShiftType = shiftTypes.firstOrNull { it.category == selectedCategory }
     val isWorking = selectedCategory in WORKING_CATEGORIES
@@ -113,6 +117,14 @@ fun DayBottomSheet(
     val defaultEnd = selectedShiftType?.defaultEndTime
     val shownStart = if (customTimeEnabled) customStart else defaultStart
     val shownEnd = if (customTimeEnabled) customEnd else defaultEnd
+
+    // «Сбросить к циклу» — когда день переопределён и отличается от шаблона
+    val hasManualOverride = state.override != null && (
+        state.overrideCategory != state.cycleCategory ||
+            state.override?.customStartTime != null ||
+            state.override?.customEndTime != null ||
+            state.override?.manualAlarmTime != null
+        )
 
     fun pickTime(initial: String?, onPicked: (String) -> Unit) {
         val parsed = DateTimeConverters.parseTime(initial) ?: LocalTime.of(8, 0)
@@ -140,6 +152,13 @@ fun DayBottomSheet(
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 16.dp)
             ) {
+            // Появление контента шторки: fade + slide up
+            AnimatedVisibility(
+                visible = true,
+                enter = fadeIn(animationSpec = tween(300)) +
+                    slideInVertically(animationSpec = tween(300)) { it / 4 }
+            ) {
+            Column {
             // Заголовок
             Text(
                 text = formatDateRu(date, LocalConfiguration.current.locales[0]),
@@ -156,14 +175,14 @@ fun DayBottomSheet(
             )
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-            // Выбор типа смены — чипы
+            // Выбор типа смены — чипы с переносом на новую строку
             Text(stringResource(R.string.day_type), style = MaterialTheme.typography.titleSmall)
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ShiftCategory.entries.forEach { category ->
                     val selected = category == selectedCategory
@@ -171,6 +190,7 @@ fun DayBottomSheet(
                     FilterChip(
                         selected = selected,
                         onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             selectedCategory = category
                             viewModel.onShiftSelected(date, category)
                         },
@@ -259,7 +279,26 @@ fun DayBottomSheet(
                         checked = alarmByRule,
                         onCheckedChange = { byRule ->
                             alarmByRule = byRule
-                            viewModel.onAlarmSet(date, if (byRule) null else state.override?.manualAlarmTime)
+                            if (byRule) {
+                                viewModel.onAlarmSet(date, null)
+                            } else {
+                                // Подставляем расчётное время будильника по правилу,
+                                // чтобы пользователю не выбирать час с нуля
+                                val start = shownStart?.let {
+                                    DateTimeConverters.parseTime(it)
+                                }
+                                val minutesBefore =
+                                    selectedShiftType?.alarmMinutesBefore ?: 60
+                                val prefill = start
+                                    ?.minusMinutes(minutesBefore.toLong())
+                                    ?.format(
+                                        DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+                                    )
+                                viewModel.onAlarmSet(
+                                    date,
+                                    prefill ?: state.override?.manualAlarmTime
+                                )
+                            }
                         }
                     )
                 }
@@ -283,7 +322,7 @@ fun DayBottomSheet(
                 }
             }
 
-            // Заметки (до 3)
+            // Заметки (до 3): список + диалог добавления
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             Text(stringResource(R.string.notes), style = MaterialTheme.typography.titleSmall)
             state.notes.forEach { note ->
@@ -291,14 +330,10 @@ fun DayBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedTextField(
-                        value = noteTexts[note.id] ?: note.text,
-                        onValueChange = { text ->
-                            noteTexts[note.id] = text
-                            viewModel.onNoteTextChanged(note, text)
-                        },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
+                    Text(
+                        note.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { viewModel.onNoteDeleted(note) }) {
                         Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_note))
@@ -306,23 +341,10 @@ fun DayBottomSheet(
                 }
             }
             if (state.notes.size < MAX_NOTES) {
-                TextButton(onClick = {
-                    if (newNoteText.isNotBlank()) {
-                        viewModel.onNoteAdded(date, newNoteText.trim())
-                        newNoteText = ""
-                    }
-                }) {
+                TextButton(onClick = { showNoteDialog = true }) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Text(stringResource(R.string.add_note))
                 }
-                OutlinedTextField(
-                    value = newNoteText,
-                    onValueChange = { newNoteText = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.note_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
-                )
             }
 
             // Напоминания
@@ -359,6 +381,8 @@ fun DayBottomSheet(
                 Text(stringResource(R.string.add_reminder))
             }
             }
+            }
+            }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
@@ -367,7 +391,7 @@ fun DayBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (state.override != null) {
+                if (hasManualOverride) {
                     OutlinedButton(
                         onClick = { viewModel.onResetToCycleClicked(date) },
                         modifier = Modifier.weight(1f)
@@ -379,6 +403,36 @@ fun DayBottomSheet(
                 ) { Text(stringResource(R.string.done)) }
             }
         }
+    }
+
+    if (showNoteDialog) {
+        AlertDialog(
+            onDismissRequest = { showNoteDialog = false },
+            title = { Text(stringResource(R.string.add_note)) },
+            text = {
+                OutlinedTextField(
+                    value = newNoteText,
+                    onValueChange = { newNoteText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.note_hint)) },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (newNoteText.isNotBlank()) {
+                        viewModel.onNoteAdded(date, newNoteText.trim())
+                        newNoteText = ""
+                    }
+                    showNoteDialog = false
+                }) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNoteDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 
     if (showReminderDialog) {

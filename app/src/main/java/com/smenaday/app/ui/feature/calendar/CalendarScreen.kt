@@ -19,15 +19,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,8 +50,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,7 +64,9 @@ import androidx.compose.ui.unit.sp
 import com.smenaday.app.R
 import com.smenaday.app.core.domain.DateTimeConverters
 import com.smenaday.app.core.domain.EffectiveDay
+import com.smenaday.app.core.export.PdfSharer
 import com.smenaday.app.core.model.ShiftCategory
+import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.ui.feature.calendar.components.DayBottomSheet
 import com.smenaday.app.ui.theme.ShiftColors
 import com.smenaday.app.ui.util.categoryLabel
@@ -75,25 +90,61 @@ private const val CURRENT_HEADER_INDEX = CURRENT_INDEX * 2
 fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
     val uiState by viewModel.uiState.collectAsState()
     val cache by viewModel.cache.collectAsState()
+    val overlayCache by viewModel.overlayCache.collectAsState()
+    val profiles by viewModel.profiles.collectAsState()
+    val overlayProfileId by viewModel.overlayProfileId.collectAsState()
     val sheetState by viewModel.daySheetState.collectAsState()
     val openDateRequest by viewModel.openDateRequest.collectAsState()
+    var showProfilesSheet by remember { mutableStateOf(false) }
+
+    // Метка «Далее» с датой смены: «Далее (6 дек)»
+    val appLocale = LocalConfiguration.current.locales[0]
+    val nextLabel = uiState.nextShift?.let { shift ->
+        stringResource(
+            R.string.next_prefix_dated,
+            shift.date.format(DateTimeFormatter.ofPattern("d MMM", appLocale))
+        )
+    } ?: stringResource(R.string.next_prefix)
 
     val baseMonth = remember { YearMonth.now() }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     var initialScrollDone by remember { mutableStateOf(false) }
+    var pdfExporting by remember { mutableStateOf(false) }
+    var showPdfMenu by remember { mutableStateOf(false) }
+    var pendingPdf by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
 
-    // Системный диалог сохранения PDF
+    // Системный диалог сохранения PDF: файл генерируется заранее,
+    // чтобы во время создания не было «пустого» ожидания после выбора пути
     val pdfLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri ->
-        if (uri != null) {
+        val pending = pendingPdf
+        pendingPdf = null
+        if (uri != null && pending != null) {
             coroutineScope.launch {
-                val month = uiState.month ?: YearMonth.now()
-                val bytes = viewModel.exportMonthPdf(month)
-                if (bytes != null) {
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(pending.second)
+                }
+            }
+        }
+    }
+
+    // Генерация PDF месяца: share=true — меню «Поделиться», false — сохранение в файл
+    fun exportPdf(share: Boolean) {
+        val month = uiState.month ?: YearMonth.now()
+        val fileName = "smenaday-$month.pdf"
+        coroutineScope.launch {
+            pdfExporting = true
+            val bytes = viewModel.exportMonthPdf(month)
+            pdfExporting = false
+            if (bytes != null) {
+                if (share) {
+                    PdfSharer.share(context, bytes, fileName)
+                } else {
+                    pendingPdf = fileName to bytes
+                    pdfLauncher.launch(fileName)
                 }
             }
         }
@@ -153,12 +204,7 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
         ) {
             Text(
                 text = uiState.month?.let {
-                    monthTitle(it, LocalConfiguration.current.locales[0]) +
-                        if (it == YearMonth.now()) {
-                            " · " + LocalDate.now().format(
-                                DateTimeFormatter.ofPattern("d MMM", LocalConfiguration.current.locales[0])
-                            )
-                        } else ""
+                    monthTitle(it, LocalConfiguration.current.locales[0])
                 } ?: "",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
@@ -170,13 +216,48 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
             }) {
                 Text(stringResource(R.string.today))
             }
-            IconButton(onClick = {
-                val month = uiState.month ?: YearMonth.now()
-                pdfLauncher.launch("smenaday-$month.pdf")
-            }) {
+            // PDF: «Поделиться» (мессенджеры) или «Сохранить в файл»
+            Box {
+                IconButton(
+                    onClick = { showPdfMenu = true },
+                    enabled = !pdfExporting
+                ) {
+                    if (pdfExporting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_print),
+                            contentDescription = stringResource(R.string.export_pdf)
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = showPdfMenu,
+                    onDismissRequest = { showPdfMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.share_pdf)) },
+                        onClick = {
+                            showPdfMenu = false
+                            exportPdf(share = true)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.save_pdf)) },
+                        onClick = {
+                            showPdfMenu = false
+                            exportPdf(share = false)
+                        }
+                    )
+                }
+            }
+            IconButton(onClick = { showProfilesSheet = true }) {
                 Icon(
-                    painter = androidx.compose.ui.res.painterResource(R.drawable.ic_download),
-                    contentDescription = stringResource(R.string.export_pdf)
+                    imageVector = Icons.Default.AccountCircle,
+                    contentDescription = stringResource(R.string.profiles_title)
                 )
             }
         }
@@ -190,20 +271,39 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                 containerColor = MaterialTheme.colorScheme.surfaceVariant
             )
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                ShiftInfo(
-                    label = stringResource(R.string.today_prefix),
-                    shift = uiState.currentShift
-                )
-                ShiftInfo(
-                    label = stringResource(R.string.next_prefix),
-                    shift = uiState.nextShift
-                )
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    ShiftInfo(
+                        label = stringResource(R.string.today_prefix),
+                        shift = uiState.currentShift
+                    )
+                    ShiftInfo(
+                        label = nextLabel,
+                        shift = uiState.nextShift
+                    )
+                }
+                // Смены профиля-оверлея (если наложение включено)
+                uiState.overlayName?.let { name ->
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "$name: ${shiftValue(uiState.overlayCurrentShift)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "$name: ${shiftValue(uiState.overlayNextShift)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
 
@@ -228,6 +328,7 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                         MonthGrid(
                             yearMonth = yearMonth,
                             cache = cache!!,
+                            overlay = overlayCache,
                             viewModel = viewModel
                         )
                     }
@@ -245,6 +346,79 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                 viewModel = viewModel,
                 onDismiss = { viewModel.onSheetDismiss() }
             )
+        }
+    }
+
+    // Шторка «Профили»: выбор профиля-оверлея
+    if (showProfilesSheet) {
+        ProfilesSheet(
+            profiles = profiles,
+            mainProfileId = cache?.profile?.id,
+            overlayProfileId = overlayProfileId,
+            onToggle = { id, enabled ->
+                viewModel.setOverlayProfile(if (enabled) id else null)
+            },
+            onDismiss = { showProfilesSheet = false }
+        )
+    }
+}
+
+/** Шторка со списком профилей и переключателем «Показывать в календаре». */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProfilesSheet(
+    profiles: List<Profile>,
+    mainProfileId: Long?,
+    overlayProfileId: Long?,
+    onToggle: (Long, Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(
+                text = stringResource(R.string.profiles_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            profiles.forEach { profile ->
+                val isMain = profile.id == mainProfileId
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = profile.name,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        if (isMain) {
+                            Text(
+                                text = stringResource(R.string.profile_main),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (!isMain) {
+                        Switch(
+                            checked = overlayProfileId == profile.id,
+                            onCheckedChange = { onToggle(profile.id, it) }
+                        )
+                        Text(
+                            text = stringResource(R.string.show_in_calendar),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -268,11 +442,13 @@ private fun MonthHeader(yearMonth: YearMonth) {
 private fun MonthGrid(
     yearMonth: YearMonth,
     cache: CalendarCache,
+    overlay: CalendarCache?,
     viewModel: CalendarViewModel
 ) {
-    val cells = remember(cache, yearMonth) {
-        viewModel.buildMonthDaysCached(yearMonth, cache)
+    val cells = remember(cache, overlay, yearMonth) {
+        viewModel.buildMonthDaysCached(yearMonth, cache, overlay)
     }
+    val haptic = LocalHapticFeedback.current
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         WeekdayHeader()
         cells.chunked(7).forEach { row ->
@@ -282,7 +458,10 @@ private fun MonthGrid(
                         DayCellView(
                             cell = cell,
                             onClick = {
-                                if (cell.inCurrentMonth) viewModel.onDayClick(cell.date)
+                                if (cell.inCurrentMonth) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.onDayClick(cell.date)
+                                }
                             }
                         )
                     }
@@ -360,9 +539,17 @@ private fun DayCellView(cell: DayCell, onClick: () -> Unit) {
         cell.isWeekend -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
         else -> Color.Transparent
     }
+    // Для цветных ячеек смен контраст текста считаем по яркости
+    // итогового фона (важно при динамических цветах в тёмной теме)
+    val isColoredShift = cell.inCurrentMonth &&
+        cell.effective?.isWorking == true && categoryColor != null
+    val cellLuminance = if (isColoredShift) {
+        background.compositeOver(MaterialTheme.colorScheme.surface).luminance()
+    } else 0f
     val textColor = when {
         cell.isToday -> MaterialTheme.colorScheme.onPrimaryContainer
         !cell.inCurrentMonth -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+        isColoredShift -> if (cellLuminance > 0.45f) Color.Black else Color.White
         cell.isWeekend -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
         else -> MaterialTheme.colorScheme.onSurface
     }
@@ -392,6 +579,21 @@ private fun DayCellView(cell: DayCell, onClick: () -> Unit) {
                 fontSize = 14.sp,
                 fontWeight = if (cell.isToday) FontWeight.Bold else FontWeight.Normal,
                 color = textColor
+            )
+        }
+        // Полоска смены профиля-оверлея внизу ячейки
+        cell.overlayColorHex?.let { hex ->
+            val overlayColor = runCatching {
+                Color(android.graphics.Color.parseColor(hex))
+            }.getOrNull() ?: return@let
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 3.dp)
+                    .fillMaxWidth(0.55f)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(overlayColor)
             )
         }
         // Иконки заметки/напоминания (правый верхний угол)
