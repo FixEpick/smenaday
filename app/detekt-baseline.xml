@@ -1,0 +1,186 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:AboutScreen.kt:@Composable fun AboutContent</ID>
+    <ID>CyclomaticComplexMethod:AlarmScheduler.kt:AlarmScheduler$private suspend fun scheduleNextAlarmInternal</ID>
+    <ID>CyclomaticComplexMethod:CalendarComponents.kt:@Composable private fun DayCellView</ID>
+    <ID>CyclomaticComplexMethod:CalendarScreen.kt:@OptIn(ExperimentalFoundationApi::class) @Composable fun CalendarScreen</ID>
+    <ID>CyclomaticComplexMethod:DayBottomSheet.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun DayBottomSheet</ID>
+    <ID>CyclomaticComplexMethod:MonthPdfExporter.kt:MonthPdfExporter$fun buildPdf: ByteArray</ID>
+    <ID>CyclomaticComplexMethod:OnboardingScreen.kt:@Composable fun OnboardingScreen</ID>
+    <ID>CyclomaticComplexMethod:OnboardingScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable private fun StartDateSlide</ID>
+    <ID>CyclomaticComplexMethod:ScheduleStartSection.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ScheduleStartSection</ID>
+    <ID>CyclomaticComplexMethod:SettingsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun SettingsScreen</ID>
+    <ID>CyclomaticComplexMethod:StatsCalculator.kt:StatsCalculator$fun calculateStats: StatsResult</ID>
+    <ID>CyclomaticComplexMethod:StatsScreen.kt:@Composable fun StatsScreen</ID>
+    <ID>CyclomaticComplexMethod:StatsViewModel.kt:StatsViewModel$private fun buildUiState: StatsUiState</ID>
+    <ID>CyclomaticComplexMethod:StatsViewModel.kt:StatsViewModel$suspend fun exportMonthPdf: ByteArray?</ID>
+    <ID>LargeClass:CalendarViewModel.kt:CalendarViewModel : AndroidViewModel</ID>
+    <ID>LargeClass:ShiftWidget.kt:ShiftWidget : GlanceAppWidget</ID>
+    <ID>LongMethod:AboutScreen.kt:@Composable fun AboutContent</ID>
+    <ID>LongMethod:ApkDownloader.kt:ApkDownloader$private suspend fun downloadToFile: File</ID>
+    <ID>LongMethod:CalendarComponents.kt:@Composable private fun DayCellView</ID>
+    <ID>LongMethod:CalendarScreen.kt:@OptIn(ExperimentalFoundationApi::class) @Composable fun CalendarScreen</ID>
+    <ID>LongMethod:CalendarViewModel.kt:CalendarViewModel$fun buildMonthDays: List&lt;DayCell&gt;</ID>
+    <ID>LongMethod:CalendarViewModel.kt:CalendarViewModel$suspend fun exportMonthPdf: ByteArray?</ID>
+    <ID>LongMethod:CycleStartPicker.kt:@Composable fun CycleStartPicker</ID>
+    <ID>LongMethod:DataSettingsScreen.kt:@Composable fun DataContent</ID>
+    <ID>LongMethod:DayBottomSheet.kt:@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable fun DayBottomSheet</ID>
+    <ID>LongMethod:FinanceSettingsScreen.kt:@Composable fun FinanceContent</ID>
+    <ID>LongMethod:MainScreen.kt:@Composable fun MainScreen</ID>
+    <ID>LongMethod:MonthPdfExporter.kt:MonthPdfExporter$fun buildPdf: ByteArray</ID>
+    <ID>LongMethod:MonthlySalaryEditor.kt:@Composable internal fun MonthlySalaryEditor</ID>
+    <ID>LongMethod:OnboardingScreen.kt:@Composable fun OnboardingScreen</ID>
+    <ID>LongMethod:OnboardingScreen.kt:@Composable private fun NameSlide</ID>
+    <ID>LongMethod:OnboardingScreen.kt:@Composable private fun TodaySlide</ID>
+    <ID>LongMethod:OnboardingScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable private fun StartDateSlide</ID>
+    <ID>LongMethod:PayRateDialog.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun PayRateDialog</ID>
+    <ID>LongMethod:PermissionsScreen.kt:@Composable private fun PermissionsCard</ID>
+    <ID>LongMethod:ProfileTransfer.kt:ProfileTransfer$private suspend fun insertProfile</ID>
+    <ID>LongMethod:ProfileTransfer.kt:ProfileTransfer$suspend fun exportFullDatabaseBackup: ByteArray</ID>
+    <ID>LongMethod:ProfileTransfer.kt:ProfileTransfer$suspend fun importFullDatabaseBackup: ImportResult</ID>
+    <ID>LongMethod:ScheduleSettingsContent.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun ScheduleContent</ID>
+    <ID>LongMethod:ScheduleStartSection.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ScheduleStartSection</ID>
+    <ID>LongMethod:SettingsScreen.kt:@Composable private fun MainSettingsContent</ID>
+    <ID>LongMethod:SettingsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun SettingsScreen</ID>
+    <ID>LongMethod:ShiftTypesScreen.kt:@Composable private fun EditShiftTypeDialog</ID>
+    <ID>LongMethod:ShiftWidget.kt:ShiftWidget$@Composable private fun LargeLayout</ID>
+    <ID>LongMethod:ShiftWidget.kt:ShiftWidget$@Composable private fun MediumLayout</ID>
+    <ID>LongMethod:ShiftWidget.kt:ShiftWidget$@Composable private fun SmallLayout</ID>
+    <ID>LongMethod:StatsCalculator.kt:StatsCalculator$fun calculateStats: StatsResult</ID>
+    <ID>LongMethod:StatsScreen.kt:@Composable fun StatsScreen</ID>
+    <ID>LongMethod:StatsScreen.kt:@Composable private fun MonthlyShiftsChart</ID>
+    <ID>LongMethod:StatsViewModel.kt:StatsViewModel$private fun buildUiState: StatsUiState</ID>
+    <ID>LongMethod:StatsViewModel.kt:StatsViewModel$suspend fun exportMonthPdf: ByteArray?</ID>
+    <ID>LongMethod:SyncSendDialog.kt:@Composable internal fun SyncSendDialog</ID>
+    <ID>LongMethod:YearPdfExporter.kt:YearPdfExporter$fun buildPdf: ByteArray</ID>
+    <ID>LoopWithTooManyJumpStatements:AlarmScheduler.kt:AlarmScheduler$for</ID>
+    <ID>LoopWithTooManyJumpStatements:UpdateChecker.kt:UpdateChecker$for</ID>
+    <ID>LoopWithTooManyJumpStatements:WidgetDataLoader.kt:WidgetDataLoader$for</ID>
+    <ID>MagicNumber:AboutScreen.kt:100</ID>
+    <ID>MagicNumber:CalendarComponents.kt:0.55f</ID>
+    <ID>MagicNumber:CalendarComponents.kt:7</ID>
+    <ID>MagicNumber:CalendarViewModel.kt:CalendarViewModel$0xFFFFFF</ID>
+    <ID>MagicNumber:CalendarViewModel.kt:CalendarViewModel$3</ID>
+    <ID>MagicNumber:CalendarViewModel.kt:CalendarViewModel$7</ID>
+    <ID>MagicNumber:DayBottomSheet.kt:0.95f</ID>
+    <ID>MagicNumber:DayBottomSheet.kt:300</ID>
+    <ID>MagicNumber:DayBottomSheet.kt:4</ID>
+    <ID>MagicNumber:DayBottomSheet.kt:60</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$118</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$15f</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$16f</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$17f</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$20f</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$210</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$220</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$227</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$22f</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$238</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$242</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$245</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$248</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$24f</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$25</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$253</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$46f</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$6f</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$70</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$80f</ID>
+    <ID>MagicNumber:MonthPdfExporter.kt:MonthPdfExporter$8f</ID>
+    <ID>MagicNumber:OnboardingScreen.kt:0xFF0F172A</ID>
+    <ID>MagicNumber:OnboardingScreen.kt:0xFF13203C</ID>
+    <ID>MagicNumber:OnboardingScreen.kt:0xFF1E293B</ID>
+    <ID>MagicNumber:OnboardingScreen.kt:0xFF334155</ID>
+    <ID>MagicNumber:OnboardingScreen.kt:0xFFCBD5E1</ID>
+    <ID>MagicNumber:OnboardingScreen.kt:0xFFDBEAFE</ID>
+    <ID>MagicNumber:OnboardingScreen.kt:0xFFEFF6FF</ID>
+    <ID>MagicNumber:OnboardingScreen.kt:0xFFF8FAFC</ID>
+    <ID>MagicNumber:OnboardingScreen.kt:3</ID>
+    <ID>MagicNumber:OnboardingScreen.kt:4</ID>
+    <ID>MagicNumber:PermissionsScreen.kt:0xFF2E7D32</ID>
+    <ID>MagicNumber:SettingsViewModel.kt:SettingsViewModel$100.0</ID>
+    <ID>MagicNumber:ShiftTypesScreen.kt:5</ID>
+    <ID>MagicNumber:ShiftTypesScreen.kt:6</ID>
+    <ID>MagicNumber:ShiftWidget.kt:ShiftWidget$0.22f</ID>
+    <ID>MagicNumber:ShiftWidget.kt:ShiftWidget$3</ID>
+    <ID>MagicNumber:StatsCalculator.kt:StatsCalculator$100.0</ID>
+    <ID>MagicNumber:StatsCalculator.kt:StatsCalculator$60.0</ID>
+    <ID>MagicNumber:StatsScreen.kt:0xFFE65100</ID>
+    <ID>MagicNumber:StatsScreen.kt:0xFFFFE0B2</ID>
+    <ID>MagicNumber:StatsScreen.kt:1000</ID>
+    <ID>MagicNumber:StatsViewModel.kt:StatsViewModel$7</ID>
+    <ID>MagicNumber:SyncManager.kt:SyncManager$5000</ID>
+    <ID>MagicNumber:UpdateChecker.kt:UpdateChecker$200</ID>
+    <ID>MagicNumber:YearPdfExporter.kt:YearPdfExporter$14f</ID>
+    <ID>MagicNumber:YearPdfExporter.kt:YearPdfExporter$20f</ID>
+    <ID>MagicNumber:YearPdfExporter.kt:YearPdfExporter$22f</ID>
+    <ID>MagicNumber:YearPdfExporter.kt:YearPdfExporter$24f</ID>
+    <ID>MagicNumber:YearPdfExporter.kt:YearPdfExporter$4f</ID>
+    <ID>MagicNumber:YearPdfExporter.kt:YearPdfExporter$8f</ID>
+    <ID>MatchingDeclarationName:SettingsScreen.kt:SettingsPage</ID>
+    <ID>MaxLineLength:DayBottomSheet.kt:text</ID>
+    <ID>MaxLineLength:DayBottomSheet.kt:text = if (customTimeEnabled) stringResource(R.string.custom_time) else stringResource(R.string.by_default)</ID>
+    <ID>MaxLineLength:DebugStatsTest.kt:DebugStatsTest$fun</ID>
+    <ID>MaxLineLength:DebugStatsTest.kt:DebugStatsTest$println("RESULT hours=${result.totalHours} shifts=${result.totalShifts} night=${result.nightHours} base=${result.basePay} nightPay=${result.nightPay} gross=${result.grossPay} tax=${result.tax} net=${result.netPay}")</ID>
+    <ID>MaxLineLength:MainScreen.kt:icon = { Icon(Icons.Default.DateRange, contentDescription = stringResource(R.string.tab_calendar)) }</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))</ID>
+    <ID>MaxLineLength:StatsScreen.kt:Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.prev_month))</ID>
+    <ID>MaxLineLength:StatsScreen.kt:Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.next_month))</ID>
+    <ID>MaxLineLength:StatsScreen.kt:text = "~ ${state.forecastHours.toInt()} ${stringResource(R.string.hours_short)}, ~ ${formatMoney(state.forecastNetPay, state.currency)}"</ID>
+    <ID>NestedBlockDepth:ApkDownloader.kt:ApkDownloader$private suspend fun downloadToFile: File</ID>
+    <ID>NestedBlockDepth:StatsCalculator.kt:StatsCalculator$fun calculateStats: StatsResult</ID>
+    <ID>NewLineAtEndOfFile:Color.kt:com.smenaday.app.ui.theme.Color.kt</ID>
+    <ID>NewLineAtEndOfFile:ExampleUnitTest.kt:com.smenaday.app.ExampleUnitTest.kt</ID>
+    <ID>NewLineAtEndOfFile:MainActivity.kt:com.smenaday.app.MainActivity.kt</ID>
+    <ID>NewLineAtEndOfFile:Theme.kt:com.smenaday.app.ui.theme.Theme.kt</ID>
+    <ID>NewLineAtEndOfFile:Type.kt:com.smenaday.app.ui.theme.Type.kt</ID>
+    <ID>ReturnCount:AlarmScheduler.kt:AlarmScheduler$fun canScheduleExactAlarms: Boolean</ID>
+    <ID>ReturnCount:AlarmScheduler.kt:AlarmScheduler$private suspend fun scheduleNextAlarmInternal</ID>
+    <ID>ReturnCount:CalendarViewModel.kt:CalendarViewModel$private fun overlayColorHex: String?</ID>
+    <ID>ReturnCount:CalendarViewModel.kt:CalendarViewModel$suspend fun exportMonthPdf: ByteArray?</ID>
+    <ID>ReturnCount:CurrentShiftResolver.kt:CurrentShiftResolver$private fun EffectiveDay.interval: Pair&lt;LocalDateTime, LocalDateTime&gt;?</ID>
+    <ID>ReturnCount:EffectiveDay.kt:EffectiveDay$fun endDateTime: LocalDateTime?</ID>
+    <ID>ReturnCount:ProfileTransfer.kt:ProfileTransfer$suspend fun importFullDatabaseBackup: ImportResult</ID>
+    <ID>ReturnCount:ProfileTransfer.kt:ProfileTransfer$suspend fun importProfile: ImportResult</ID>
+    <ID>ReturnCount:SettingsViewModel.kt:SettingsViewModel$suspend fun exportIcs: String?</ID>
+    <ID>ReturnCount:SettingsViewModel.kt:SettingsViewModel$suspend fun salaryPreview: SalaryPreview?</ID>
+    <ID>ReturnCount:ShiftCalculator.kt:ShiftCalculator$fun getEffectiveDay: EffectiveDay</ID>
+    <ID>ReturnCount:ShiftWidget.kt:ShiftWidget$private fun dayLine: String</ID>
+    <ID>ReturnCount:ShiftWidget.kt:ShiftWidget$private fun statusText: String?</ID>
+    <ID>ReturnCount:StatsViewModel.kt:StatsViewModel$suspend fun exportMonthPdf: ByteArray?</ID>
+    <ID>ReturnCount:StatsViewModel.kt:StatsViewModel$suspend fun exportYearPdf: ByteArray?</ID>
+    <ID>ReturnCount:UpdateChecker.kt:UpdateChecker$fun cached: UpdateInfo?</ID>
+    <ID>ReturnCount:UpdateChecker.kt:UpdateChecker$private fun extractSha256: String?</ID>
+    <ID>ReturnCount:UpdateChecker.kt:UpdateChecker$suspend fun check: UpdateCheckResult</ID>
+    <ID>ReturnCount:WidgetCache.kt:WidgetCache$fun read: CachedStats?</ID>
+    <ID>ReturnCount:WidgetDataLoader.kt:WidgetDataLoader$private suspend fun fetchBase: BaseData?</ID>
+    <ID>ReturnCount:WidgetDataLoader.kt:WidgetDataLoader$suspend fun nextShiftBoundary: Pair&lt;LocalDateTime, LocalDateTime&gt;?</ID>
+    <ID>SwallowedException:NotificationHelper.kt:NotificationHelper$e: SecurityException</ID>
+    <ID>SwallowedException:PermissionsScreen.kt:e: android.content.ActivityNotFoundException</ID>
+    <ID>SwallowedException:ProfileTransfer.kt:ProfileTransfer$t: Throwable</ID>
+    <ID>SwallowedException:QrCodeGenerator.kt:QrCodeGenerator$t: Throwable</ID>
+    <ID>SwallowedException:ShiftTypesScreen.kt:e: Exception</ID>
+    <ID>SwallowedException:SyncManager.kt:SyncManager$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AlarmScheduler.kt:AlarmScheduler$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ApkDownloader.kt:ApkDownloader$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:BackupManager.kt:BackupManager$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ProfileTransfer.kt:ProfileTransfer$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:QrCodeGenerator.kt:QrCodeGenerator$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ShiftTypesScreen.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SyncManager.kt:SyncManager$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:UpdateChecker.kt:UpdateChecker$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:WidgetAlarmReceiver.kt:WidgetAlarmReceiver$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:WidgetDataLoader.kt:WidgetDataLoader$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:WidgetUpdateWorker.kt:WidgetUpdateWorker$t: Throwable</ID>
+    <ID>TooManyFunctions:CalendarViewModel.kt:CalendarViewModel : AndroidViewModel</ID>
+    <ID>TooManyFunctions:Converters.kt:Converters</ID>
+    <ID>TooManyFunctions:OnboardingScreen.kt:com.smenaday.app.ui.feature.onboarding.OnboardingScreen.kt</ID>
+    <ID>TooManyFunctions:ProfileTransfer.kt:ProfileTransfer</ID>
+    <ID>TooManyFunctions:SettingsViewModel.kt:SettingsViewModel : AndroidViewModel</ID>
+    <ID>TooManyFunctions:ShiftWidget.kt:ShiftWidget : GlanceAppWidget</ID>
+    <ID>TooManyFunctions:StatsViewModel.kt:StatsViewModel : AndroidViewModel</ID>
+    <ID>WildcardImport:ExampleUnitTest.kt:import org.junit.Assert.*</ID>
+  </CurrentIssues>
+</SmellBaseline>

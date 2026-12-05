@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.detekt)
 }
 
 android {
@@ -109,6 +110,13 @@ tasks.withType<KotlinCompile>().configureEach {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_21)
     }
+}
+
+detekt {
+    // Baseline фиксирует текущие замечания; новые — блокируют сборку.
+    baseline = file("$projectDir/detekt-baseline.xml")
+    buildUponDefaultConfig = true
+    config.setFrom(files("$projectDir/detekt.yml"))
 }
 
 dependencies {

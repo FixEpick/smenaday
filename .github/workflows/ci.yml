@@ -28,6 +28,9 @@ jobs:
       - name: Lint
         run: ./gradlew lintStableDebug lintBetaDebug --no-daemon
 
+      - name: detekt
+        run: ./gradlew detekt --no-daemon
+
       - name: Upload debug APKs
         if: always()
         uses: actions/upload-artifact@v4

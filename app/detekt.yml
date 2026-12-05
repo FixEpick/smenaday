@@ -1,0 +1,10 @@
+# detekt config — поверх дефолтной (buildUponDefaultConfig = true)
+naming:
+  FunctionNaming:
+    # Composable-функции по конвенции PascalCase
+    ignoreAnnotated: ['Composable']
+
+style:
+  MagicNumber:
+    # Диапазоны вроде 1..7 — не магические числа
+    ignoreRanges: true
