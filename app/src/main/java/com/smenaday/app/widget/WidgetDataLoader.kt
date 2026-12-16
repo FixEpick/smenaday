@@ -216,7 +216,8 @@ internal object WidgetDataLoader {
             val type = base.shiftTypes.firstOrNull { it.category == category }
                 ?: return@mapNotNull null
             val single = StatsCalculator.calculateStats(
-                period, base.profile, listOf(type), base.pattern, base.overrides, base.settings
+                period, base.profile, listOf(type), base.pattern, base.overrides, base.settings,
+                allShiftTypes = base.shiftTypes
             )
             if (single.totalShifts == 0 && single.totalHours == 0.0) {
                 null
@@ -259,7 +260,9 @@ internal object WidgetDataLoader {
         salaryNormHoursMonth = salaryNormHoursMonth,
         nightBonusType = nightBonusType, nightBonusValue = nightBonusValue,
         alarmMinutesBefore = alarmMinutesBefore, isPaid = isPaid,
-        paidFixedPerDay = paidFixedPerDay
+        paidFixedPerDay = paidFixedPerDay,
+        isFullNightShift = isFullNightShift,
+        isSalaryDerived = isSalaryDerived
     )
 
     private fun DayOverrideEntity.toDomain() = DayOverride(

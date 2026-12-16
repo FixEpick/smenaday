@@ -38,7 +38,11 @@ data class ShiftTypeEntity(
     val nightBonusValue: Double?,
     val alarmMinutesBefore: Int,
     val isPaid: Boolean,
-    val paidFixedPerDay: Boolean
+    val paidFixedPerDay: Boolean,
+    /** Считать всю смену ночной (все часы идут в ночные). */
+    val isFullNightShift: Boolean = false,
+    /** Цена смены считается от оклада за месяц (оклад / кол-во основных смен). */
+    val isSalaryDerived: Boolean = false
 )
 
 @Entity(

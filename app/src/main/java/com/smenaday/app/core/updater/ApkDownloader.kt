@@ -73,6 +73,7 @@ object ApkDownloader {
 
     /** Системный установщик через FileProvider. Требует разрешения на установку APK. */
     fun install(context: Context, apkFile: File) {
+        com.smenaday.app.core.sync.SyncManager.stopActiveServer()
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",

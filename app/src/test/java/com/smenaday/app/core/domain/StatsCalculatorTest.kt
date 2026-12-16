@@ -160,4 +160,60 @@ class StatsCalculatorTest {
         assertEquals(600.0, result.nightPay, 0.001)
         assertEquals(1800.0, result.grossPay, 0.001)
     }
+
+    @Test
+    fun `full night shift counts all hours as night`() {
+        val pat = pattern(1, "NIGHT")
+        val night = shiftType(1, ShiftCategory.NIGHT, "20:00", "08:00")
+            .copy(isFullNightShift = true)
+        val period = StatsPeriod(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 2))
+
+        val result = StatsCalculator.calculateStats(
+            period = period,
+            profile = profile(),
+            shiftTypes = listOf(night),
+            pattern = pat,
+            overrides = emptyList(),
+            settings = settings()
+        )
+
+        assertEquals(12.0, result.totalHours, 0.001)
+        assertEquals(12.0, result.nightHours, 0.001)
+    }
+
+    @Test
+    fun `salary derived shift costs salary divided by main shifts in month`() {
+        // Январь 2024: цикл DAY/OFF -> 16 смен «День»
+        val pat = pattern(2, "DAY,OFF")
+        val day = shiftType(1, ShiftCategory.DAY, "08:00", "20:00")
+        val partTime = shiftType(3, ShiftCategory.PART_TIME, "10:00", "14:00")
+            .copy(isSalaryDerived = true)
+        val overrideDate = LocalDate.of(2024, 1, 2)
+        val override = com.smenaday.app.core.model.domain.DayOverride(
+            profileId = profileId,
+            dateUtc = DateTimeConverters.localDateToUtcMillis(overrideDate),
+            shiftTypeId = 3,
+            customStartTime = null,
+            customEndTime = null,
+            manualAlarmTime = null
+        )
+        val period = StatsPeriod(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 2, 1))
+        val salarySettings = settings().copy(
+            monthlySalary = 100_000.0,
+            salaryShiftTypeIds = "1"
+        )
+
+        val result = StatsCalculator.calculateStats(
+            period = period,
+            profile = profile(),
+            shiftTypes = listOf(day, partTime),
+            pattern = pat,
+            overrides = listOf(override),
+            settings = salarySettings
+        )
+
+        // 100 000 / 16 основных смен = 6 250 за смену «Подработка»
+        assertEquals(6250.0, result.basePay, 0.001)
+        assertEquals(1, result.totalShifts - 16)
+    }
 }

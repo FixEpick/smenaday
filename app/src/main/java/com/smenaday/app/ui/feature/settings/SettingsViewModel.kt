@@ -67,11 +67,20 @@ data class SettingsUiState(
     val salaryShiftTypeIds: Set<Long> = emptySet(),
     val versionName: String = BuildConfig.VERSION_NAME,
     val shiftTypes: List<ShiftTypeEntity> = emptyList(),
+    /** Динамическая цена смены от оклада за текущий месяц (для диалога типа смены). */
+    val derivedSalaryPrice: DerivedSalaryPrice? = null,
     val cycleDays: List<ShiftCategory> = emptyList(),
     /** Индекс дня цикла, который является «сегодня» (0-based). */
     val cycleStartIndex: Int = 0,
     /** Дата начала графика (UTC millis). 0 — без ограничения. */
     val scheduleStartDateUtc: Long = 0
+)
+
+/** Превью динамической цены смены: оклад / кол-во основных смен в месяце. */
+data class DerivedSalaryPrice(
+    val costPerShift: Double,
+    val shifts: Int,
+    val currency: String
 )
 
 /** Событие для UI после импорта профиля. */
@@ -122,6 +131,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 ?.toSet() ?: emptySet(),
             versionName = BuildConfig.VERSION_NAME,
             shiftTypes = types,
+            derivedSalaryPrice = buildDerivedPrice(profile, settings, types, pattern),
             cycleDays = pattern?.let { ShiftCalculator.parseSequence(it.sequence) }.orEmpty(),
             cycleStartIndex = pattern?.let { p ->
                 val anchor = DateTimeConverters.utcMillisToLocalDate(p.anchorDateUtc)
@@ -251,6 +261,51 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     // ---------- Mappers entity -> domain ----------
 
+    /** Цена смены от оклада для текущего месяца (null — нет оклада/смен). */
+    private fun buildDerivedPrice(
+        profile: ProfileEntity?,
+        settings: ProfileSettingsEntity?,
+        types: List<ShiftTypeEntity>,
+        pattern: ShiftPatternEntity?
+    ): DerivedSalaryPrice? {
+        val salary = settings?.monthlySalary ?: 0.0
+        return when {
+            profile == null || settings == null || pattern == null -> null
+            salary <= 0.0 -> null
+            else -> {
+                val ym = YearMonth.now()
+                val period = StatsPeriod(ym.atDay(1), ym.plusMonths(1).atDay(1))
+                val count = StatsCalculator.mainShiftCount(
+                    period = period,
+                    profile = profile.toDomain(),
+                    shiftTypes = types.map { it.toDomain() },
+                    pattern = pattern.toDomain(),
+                    overrides = emptyList(),
+                    settings = settings.toDomain()
+                )
+                if (count > 0) {
+                    DerivedSalaryPrice(
+                        costPerShift = salary / count,
+                        shifts = count,
+                        currency = settings.currencySymbol.ifBlank { "₽" }
+                    )
+                } else null
+            }
+        }
+    }
+
+    private fun ProfileSettingsEntity.toDomain() = ProfileSettings(
+        currencySymbol = currencySymbol,
+        taxPercent = taxPercent,
+        taxDisplayMode = taxDisplayMode,
+        hourPrecision = hourPrecision,
+        nightIntervalStart = nightIntervalStart,
+        nightIntervalEnd = nightIntervalEnd,
+        payMode = payMode,
+        monthlySalary = monthlySalary,
+        salaryShiftTypeIds = salaryShiftTypeIds
+    )
+
     private fun ProfileEntity.toDomain() = Profile(
         id = id, externalId = externalId, name = name, isOwn = isOwn,
         color = color, createdAt = createdAt, updatedAt = updatedAt, deviceId = deviceId
@@ -269,7 +324,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         salaryNormHoursMonth = salaryNormHoursMonth,
         nightBonusType = nightBonusType, nightBonusValue = nightBonusValue,
         alarmMinutesBefore = alarmMinutesBefore, isPaid = isPaid,
-        paidFixedPerDay = paidFixedPerDay
+        paidFixedPerDay = paidFixedPerDay,
+        isFullNightShift = isFullNightShift,
+        isSalaryDerived = isSalaryDerived
     )
 
     private fun DayOverrideEntity.toDomain() = DayOverride(

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -43,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,6 +109,7 @@ fun DayBottomSheet(
         mutableStateOf(state.override?.manualAlarmTime == null)
     }
     var newNoteText by remember { mutableStateOf("") }
+    var newNoteYearly by remember { mutableStateOf(false) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
     var reminderMessage by remember { mutableStateOf("") }
@@ -148,10 +151,15 @@ fun DayBottomSheet(
                 .imePadding()
                 .padding(horizontal = 16.dp)
         ) {
+            val sheetScrollState = rememberScrollState()
+            // Сброс скролла в начало при открытии шторки на другую дату
+            LaunchedEffect(date) {
+                sheetScrollState.scrollTo(0)
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(sheetScrollState)
                     .padding(bottom = 16.dp)
             ) {
             // Появление контента шторки: fade + slide up
@@ -474,19 +482,35 @@ fun DayBottomSheet(
             onDismissRequest = { showNoteDialog = false },
             title = { Text(stringResource(R.string.add_note)) },
             text = {
-                OutlinedTextField(
-                    value = newNoteText,
-                    onValueChange = { newNoteText = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.note_hint)) },
-                    singleLine = true
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newNoteText,
+                        onValueChange = { newNoteText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(stringResource(R.string.note_hint)) },
+                        singleLine = true
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = newNoteYearly,
+                            onCheckedChange = { newNoteYearly = it }
+                        )
+                        Text(
+                            text = stringResource(R.string.note_yearly_recurring),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
                     if (newNoteText.isNotBlank()) {
-                        viewModel.onNoteAdded(date, newNoteText.trim())
+                        viewModel.onNoteAdded(date, newNoteText.trim(), newNoteYearly)
                         newNoteText = ""
+                        newNoteYearly = false
                     }
                     showNoteDialog = false
                 }) { Text(stringResource(R.string.save)) }

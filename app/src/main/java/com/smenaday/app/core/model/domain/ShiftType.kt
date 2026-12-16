@@ -19,7 +19,11 @@ data class ShiftType(
     val nightBonusValue: Double?,
     val alarmMinutesBefore: Int,
     val isPaid: Boolean,
-    val paidFixedPerDay: Boolean
+    val paidFixedPerDay: Boolean,
+    /** Считать всю смену ночной (все часы идут в ночные). */
+    val isFullNightShift: Boolean = false,
+    /** Цена смены считается от оклада за месяц. */
+    val isSalaryDerived: Boolean = false
 )
 
 data class ShiftPattern(

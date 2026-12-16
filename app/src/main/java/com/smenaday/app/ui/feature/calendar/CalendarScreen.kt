@@ -3,6 +3,7 @@ package com.smenaday.app.ui.feature.calendar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,10 +40,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.smenaday.app.R
+import com.smenaday.app.core.domain.DateTimeConverters
 import com.smenaday.app.core.export.PdfSharer
 import com.smenaday.app.ui.feature.calendar.components.DayBottomSheet
 import com.smenaday.app.ui.util.monthTitle
@@ -246,18 +249,46 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                 containerColor = MaterialTheme.colorScheme.surfaceVariant
             )
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        val startDate = cache?.let {
+                            DateTimeConverters.utcMillisToLocalDate(it.pattern.startDateUtc)
+                        }
+                        viewModel.onDayClick(startDate ?: LocalDate.now())
+                    }
+                    .testTag("today_shift_card")
+                    .padding(16.dp)
+            ) {
+                val now = java.time.LocalDateTime.now()
+                val todayStart = uiState.currentShift?.startDateTime()
+                val todayRemaining = if (uiState.currentShiftRunning) {
+                    remainingText(
+                        uiState.currentShift?.endDateTime(), now, R.string.widget_left
+                    )
+                } else {
+                    remainingText(
+                        todayStart?.takeIf { it.isAfter(now) }, now, R.string.widget_in
+                    )
+                }
+                val nextRemaining = remainingText(
+                    uiState.nextShift?.startDateTime(), now, R.string.widget_in
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     ShiftInfo(
                         label = stringResource(R.string.today_prefix),
-                        shift = uiState.currentShift
+                        shift = uiState.currentShift,
+                        isRunning = uiState.currentShiftRunning,
+                        remaining = todayRemaining
                     )
                     ShiftInfo(
                         label = nextLabel,
-                        shift = uiState.nextShift
+                        shift = uiState.nextShift,
+                        remaining = nextRemaining
                     )
                 }
                 // Смены профиля-оверлея (если наложение включено)
@@ -267,8 +298,12 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        val overlayValue = shiftValue(
+                            uiState.overlayCurrentShift,
+                            uiState.overlayCurrentShiftRunning
+                        )
                         Text(
-                            text = "$name: ${shiftValue(uiState.overlayCurrentShift)}",
+                            text = "$name: $overlayValue",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -31,6 +31,11 @@
 # --- NanoHTTPD (Wi-Fi sync) ---
 -keep class fi.iki.elonen.** { *; }
 
+# --- Updater & FileProvider ---
+-keep class androidx.core.content.FileProvider { *; }
+-keep class com.smenaday.app.core.updater.** { *; }
+-keep class com.smenaday.app.core.sync.** { *; }
+
 # --- App DTOs (kotlinx.serialization) ---
 -keep class com.smenaday.app.core.export.ProfileTransferDto { *; }
 -keep class com.smenaday.app.core.export.ProfileTransferDto$* { *; }

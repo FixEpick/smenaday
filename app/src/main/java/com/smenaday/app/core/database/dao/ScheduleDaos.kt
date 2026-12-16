@@ -56,6 +56,21 @@ interface NoteDao {
     )
     fun getNotesInRange(profileId: Long, startUtc: Long, endUtc: Long): Flow<List<NoteEntity>>
 
+    /**
+     * Заметки в диапазоне + все ежегодно повторяющиеся заметки
+     * (их раскладывает по датам CalendarViewModel).
+     */
+    @Query(
+        "SELECT * FROM notes WHERE profileId = :profileId " +
+            "AND (dateUtc BETWEEN :startUtc AND :endUtc OR isYearlyRecurring = 1) " +
+            "ORDER BY dateUtc, position"
+    )
+    fun getNotesInRangeOrRecurring(
+        profileId: Long,
+        startUtc: Long,
+        endUtc: Long
+    ): Flow<List<NoteEntity>>
+
     @Query("DELETE FROM notes")
     suspend fun deleteAll()
 }

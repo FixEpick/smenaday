@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.smenaday.app.MainActivity
 import com.smenaday.app.R
+import com.smenaday.app.core.util.DurationFormatter
 
 object NotificationHelper {
 
@@ -53,7 +54,10 @@ object NotificationHelper {
         ensureChannels(context)
         if (!notificationsGranted(context)) return
         val text = if (minutesToShift > 0) {
-            context.getString(R.string.alarm_soon, minutesToShift)
+            context.getString(
+                R.string.alarm_soon,
+                DurationFormatter.format(context, minutesToShift.toLong())
+            )
         } else {
             context.getString(R.string.alarm_now)
         }

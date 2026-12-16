@@ -160,7 +160,9 @@ object ProfileTransfer {
                             nightBonusValue = it.nightBonusValue,
                             alarmMinutesBefore = it.alarmMinutesBefore,
                             isPaid = it.isPaid,
-                            paidFixedPerDay = it.paidFixedPerDay
+                            paidFixedPerDay = it.paidFixedPerDay,
+                            isFullNightShift = it.isFullNightShift,
+                            isSalaryDerived = it.isSalaryDerived
                         )
                     },
                     overrides = db.dayOverrideDao().getAllByProfile(pid).map {
@@ -180,7 +182,8 @@ object ProfileTransfer {
                                 id = it.id,
                                 dateUtc = it.dateUtc,
                                 position = it.position,
-                                text = it.text
+                                text = it.text,
+                                isYearlyRecurring = it.isYearlyRecurring
                             )
                         },
                     reminders = db.reminderDao().getByProfileId(pid).first().map {
@@ -286,7 +289,9 @@ object ProfileTransfer {
                                 nightBonusValue = t.nightBonusValue,
                                 alarmMinutesBefore = t.alarmMinutesBefore,
                                 isPaid = t.isPaid,
-                                paidFixedPerDay = t.paidFixedPerDay
+                                paidFixedPerDay = t.paidFixedPerDay,
+                                isFullNightShift = t.isFullNightShift,
+                                isSalaryDerived = t.isSalaryDerived
                             )
                         )
                     }
@@ -311,7 +316,8 @@ object ProfileTransfer {
                                 profileId = bp.id,
                                 dateUtc = n.dateUtc,
                                 position = n.position,
-                                text = n.text
+                                text = n.text,
+                                isYearlyRecurring = n.isYearlyRecurring
                             )
                         )
                     }
@@ -518,7 +524,9 @@ object ProfileTransfer {
                     nightBonusValue = dto.nightBonusValue,
                     alarmMinutesBefore = dto.alarmMinutesBefore,
                     isPaid = dto.isPaid,
-                    paidFixedPerDay = dto.paidFixedPerDay
+                    paidFixedPerDay = dto.paidFixedPerDay,
+                    isFullNightShift = dto.isFullNightShift,
+                    isSalaryDerived = dto.isSalaryDerived
                 )
             )
         }
@@ -575,7 +583,9 @@ object ProfileTransfer {
         nightBonusValue = nightBonusValue,
         alarmMinutesBefore = alarmMinutesBefore,
         isPaid = isPaid,
-        paidFixedPerDay = paidFixedPerDay
+        paidFixedPerDay = paidFixedPerDay,
+        isFullNightShift = isFullNightShift,
+        isSalaryDerived = isSalaryDerived
     )
 
     private fun DayOverrideEntity.toDto(typeIndex: Map<Long, Int>) = OverrideDto(

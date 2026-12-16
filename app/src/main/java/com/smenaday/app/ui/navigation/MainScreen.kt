@@ -1,5 +1,7 @@
 package com.smenaday.app.ui.navigation
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,12 +10,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,6 +29,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import java.time.LocalDate
 import com.smenaday.app.R
@@ -50,7 +56,7 @@ fun MainScreen(
 ) {
     val hasProfile by onboardingViewModel.hasProfile.collectAsState()
     // После онбординга — сразу экран «Финансы и оплата»
-    var pendingFinance by remember { mutableStateOf(false) }
+    var pendingFinance by rememberSaveable { mutableStateOf(false) }
 
     if (hasProfile == false) {
         OnboardingScreen(
@@ -69,56 +75,170 @@ fun MainScreen(
     var selectedTab by rememberSaveable {
         mutableIntStateOf(if (pendingFinance) TAB_SETTINGS else TAB_CALENDAR)
     }
+    // Вложенная страница настроек — поднята сюда, чтобы «Назад» возвращал в меню настроек
+    var settingsPage by rememberSaveable {
+        mutableStateOf(if (pendingFinance) SettingsPage.FINANCE else SettingsPage.MAIN)
+    }
+    var showExitDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pendingFinance) {
+        if (!pendingFinance) {
+            selectedTab = TAB_CALENDAR
+        }
+    }
 
     // Ярлыки приложения: переключаем вкладку по SHORTCUT_TARGET (calendar/stats/settings).
     LaunchedEffect(shortcutTarget) {
         shortcutTarget?.let { (target, _) ->
-            selectedTab = when (target) {
-                "stats" -> TAB_STATS
-                "settings" -> TAB_SETTINGS
-                else -> TAB_CALENDAR
-            }
+            settingsPage = SettingsPage.MAIN
+            selectedTab = tabForShortcut(target)
+        }
+    }
+
+    // Логика «Назад»:
+    //  - открыт подэкран настроек → возврат в меню настроек;
+    //  - открыта вкладка Статистика/Настройки → переключение на Календарь;
+    //  - открыт Календарь → подтверждение выхода из приложения.
+    BackHandler {
+        when {
+            selectedTab == TAB_SETTINGS && settingsPage != SettingsPage.MAIN ->
+                settingsPage = SettingsPage.MAIN
+            selectedTab != TAB_CALENDAR -> selectedTab = TAB_CALENDAR
+            else -> showExitDialog = true
         }
     }
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = selectedTab == TAB_CALENDAR,
-                    onClick = { selectedTab = TAB_CALENDAR },
-                    icon = { Icon(Icons.Default.DateRange, contentDescription = stringResource(R.string.tab_calendar)) },
-                    label = { Text(stringResource(R.string.tab_calendar)) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == TAB_STATS,
-                    onClick = { selectedTab = TAB_STATS },
-                    icon = { Icon(Icons.Default.List, contentDescription = stringResource(R.string.tab_stats)) },
-                    label = { Text(stringResource(R.string.tab_stats)) }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == TAB_SETTINGS,
-                    onClick = { selectedTab = TAB_SETTINGS },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.tab_settings)) },
-                    label = { Text(stringResource(R.string.tab_settings)) }
-                )
-            }
+            MainBottomBar(
+                selectedTab = selectedTab,
+                onSelectTab = { tab ->
+                    settingsPage = SettingsPage.MAIN
+                    selectedTab = tab
+                }
+            )
         }
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             Crossfade(targetState = selectedTab, label = "tabFade") { tab ->
-                when (tab) {
-                    TAB_CALENDAR -> CalendarScreen(viewModel, openDate = openDate)
-                    TAB_STATS -> StatsScreen()
-                    TAB_SETTINGS -> SettingsScreen(
-                        initialPage = if (pendingFinance) SettingsPage.FINANCE else null,
-                        onExit = {
-                            pendingFinance = false
-                            selectedTab = TAB_CALENDAR
-                        }
-                    )
-                }
+                MainTabContent(
+                    tab = tab,
+                    calendarViewModel = viewModel,
+                    openDate = openDate,
+                    settingsPage = settingsPage,
+                    onSettingsPageChange = { settingsPage = it },
+                    firstRun = pendingFinance,
+                    onExitSettings = {
+                        pendingFinance = false
+                        settingsPage = SettingsPage.MAIN
+                        selectedTab = TAB_CALENDAR
+                    }
+                )
             }
         }
     }
+
+    if (showExitDialog) {
+        ExitConfirmDialog(onDismiss = { showExitDialog = false })
+    }
+}
+
+/** Содержимое активной вкладки. */
+@Composable
+private fun MainTabContent(
+    tab: Int,
+    calendarViewModel: CalendarViewModel,
+    openDate: LocalDate?,
+    settingsPage: SettingsPage,
+    onSettingsPageChange: (SettingsPage) -> Unit,
+    firstRun: Boolean,
+    onExitSettings: () -> Unit
+) {
+    when (tab) {
+        TAB_CALENDAR -> CalendarScreen(calendarViewModel, openDate = openDate)
+        TAB_STATS -> StatsScreen()
+        TAB_SETTINGS -> SettingsScreen(
+            page = settingsPage,
+            onPageChange = onSettingsPageChange,
+            firstRun = firstRun,
+            onExit = onExitSettings
+        )
+    }
+}
+
+/** Вкладка по имени ярлыка приложения. */
+private fun tabForShortcut(target: String): Int = when (target) {
+    "stats" -> TAB_STATS
+    "settings" -> TAB_SETTINGS
+    else -> TAB_CALENDAR
+}
+
+@Composable
+private fun MainBottomBar(selectedTab: Int, onSelectTab: (Int) -> Unit) {
+    NavigationBar {
+        BottomBarItem(
+            tab = TAB_CALENDAR,
+            selectedTab = selectedTab,
+            icon = Icons.Default.DateRange,
+            labelRes = R.string.tab_calendar,
+            tag = "tab_calendar_button",
+            onSelectTab = onSelectTab
+        )
+        BottomBarItem(
+            tab = TAB_STATS,
+            selectedTab = selectedTab,
+            icon = Icons.Default.List,
+            labelRes = R.string.tab_stats,
+            tag = "tab_stats_button",
+            onSelectTab = onSelectTab
+        )
+        BottomBarItem(
+            tab = TAB_SETTINGS,
+            selectedTab = selectedTab,
+            icon = Icons.Default.Settings,
+            labelRes = R.string.tab_settings,
+            tag = "tab_settings_button",
+            onSelectTab = onSelectTab
+        )
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.BottomBarItem(
+    tab: Int,
+    selectedTab: Int,
+    icon: ImageVector,
+    labelRes: Int,
+    tag: String,
+    onSelectTab: (Int) -> Unit
+) {
+    val label = stringResource(labelRes)
+    NavigationBarItem(
+        selected = selectedTab == tab,
+        onClick = { onSelectTab(tab) },
+        icon = { Icon(icon, contentDescription = label) },
+        label = { Text(label) },
+        modifier = Modifier.testTag(tag)
+    )
+}
+
+/** Диалог подтверждения выхода из приложения (кнопка «Назад» на вкладке Календарь). */
+@Composable
+private fun ExitConfirmDialog(onDismiss: () -> Unit) {
+    val activity = LocalActivity.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = { Text(stringResource(R.string.exit_confirm_message)) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                activity?.finishAffinity()
+            }) { Text(stringResource(R.string.exit_confirm_yes)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }

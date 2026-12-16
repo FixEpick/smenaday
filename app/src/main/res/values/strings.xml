@@ -194,7 +194,7 @@
     <string name="notif_channel_alarms_desc">Уведомления о приближении смены</string>
     <string name="notif_channel_reminders">Напоминания</string>
     <string name="notif_channel_reminders_desc">Напоминания по дням</string>
-    <string name="alarm_soon">Смена через %1$d мин.</string>
+    <string name="alarm_soon">Смена через %1$s</string>
     <string name="alarm_now">Пора вставать — смена начинается!</string>
     <string name="reminders">Напоминания</string>
     <string name="add_reminder">Добавить напоминание</string>
@@ -339,4 +339,25 @@
     <string name="share_pdf">Поделиться PDF</string>
     <string name="save_pdf">Сохранить в файл</string>
     <string name="pdf_generating">Создание PDF…</string>
+
+    <!-- Final UX update: notes / salary / night / exit -->
+    <string name="note_yearly_recurring">Повторять каждый год</string>
+    <string name="salary_derived_label">Цена от оклада за месяц</string>
+    <string name="derived_pay_preview">Цена в этом месяце: %1$s (%2$s)</string>
+    <string name="derived_pay_no_salary">Укажите оклад в разделе «Финансы и оплата»</string>
+    <string name="full_night_shift_label">Считать всю смену ночной</string>
+    <string name="dynamic_color_hint">Использовать цвета системной темы телефона (Material You)</string>
+    <string name="shift_running">Идёт</string>
+    <string name="exit_confirm_message">Вы действительно хотите выйти из приложения?</string>
+    <string name="exit_confirm_yes">Да</string>
+    <string name="duration_days">%1$d д.</string>
+    <string name="duration_hours">%1$d ч.</string>
+    <string name="duration_minutes">%1$d мин.</string>
+
+    <plurals name="shifts_count">
+        <item quantity="one">%1$d смена</item>
+        <item quantity="few">%1$d смены</item>
+        <item quantity="many">%1$d смен</item>
+        <item quantity="other">%1$d смены</item>
+    </plurals>
 </resources>

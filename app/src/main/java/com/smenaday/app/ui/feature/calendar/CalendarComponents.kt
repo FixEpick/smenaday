@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
@@ -32,7 +34,9 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,6 +48,7 @@ import com.smenaday.app.core.domain.DateTimeConverters
 import com.smenaday.app.core.domain.EffectiveDay
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.domain.Profile
+import com.smenaday.app.core.util.DurationFormatter
 import com.smenaday.app.ui.theme.ShiftColors
 import com.smenaday.app.ui.util.categoryLabel
 import com.smenaday.app.ui.util.monthTitle
@@ -64,12 +69,21 @@ internal fun ProfilesSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(
-                text = stringResource(R.string.profiles_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.profiles_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel))
+                }
+            }
             profiles.forEach { profile ->
                 val isMain = profile.id == mainProfileId
                 Row(
@@ -181,7 +195,12 @@ private fun WeekdayHeader() {
 }
 
 @Composable
-internal fun ShiftInfo(label: String, shift: EffectiveDay?) {
+internal fun ShiftInfo(
+    label: String,
+    shift: EffectiveDay?,
+    isRunning: Boolean = false,
+    remaining: String? = null
+) {
     Column {
         Text(
             text = label,
@@ -189,21 +208,38 @@ internal fun ShiftInfo(label: String, shift: EffectiveDay?) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = shiftValue(shift),
+            text = shiftValue(shift, isRunning),
             style = MaterialTheme.typography.bodyMedium
         )
+        if (remaining != null) {
+            Text(
+                text = remaining,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
-/** "День - 11:05 - 20:00" или "Нет смены" — без дублирования label. */
+/** "День (11:05 - 20:00)", "Идёт" для текущей смены или "нет смены" — без дублирования label. */
 @Composable
-internal fun shiftValue(eff: EffectiveDay?): String {
-    if (eff == null || !eff.isWorking) {
-        return stringResource(R.string.no_shift)
+internal fun shiftValue(eff: EffectiveDay?, isRunning: Boolean = false): String =
+    when {
+        eff == null || !eff.isWorking -> stringResource(R.string.no_shift)
+        isRunning -> stringResource(R.string.shift_running)
+        else -> {
+            val start = eff.startTime?.let(DateTimeConverters::formatTime) ?: "--:--"
+            val end = eff.endTime?.let(DateTimeConverters::formatTime) ?: "--:--"
+            "${categoryLabel(eff.category)} ($start - $end)"
+        }
     }
-    val start = eff.startTime?.let(DateTimeConverters::formatTime) ?: "--:--"
-    val end = eff.endTime?.let(DateTimeConverters::formatTime) ?: "--:--"
-    return "${categoryLabel(eff.category)} - $start - $end"
+
+/** «через 1 д. 6 ч. 56 мин.» / «осталось 3 ч.» до момента [target] (null — не показываем). */
+@Composable
+internal fun remainingText(target: java.time.LocalDateTime?, now: java.time.LocalDateTime, prefixRes: Int): String? {
+    if (target == null) return null
+    val minutes = java.time.Duration.between(now, target).toMinutes()
+    return stringResource(prefixRes, DurationFormatter.format(LocalContext.current, minutes))
 }
 
 @Composable
@@ -253,8 +289,11 @@ private fun DayCellView(cell: DayCell, onClick: () -> Unit) {
                 shape = RoundedCornerShape(8.dp)
             )
             .then(
-                if (cell.inCurrentMonth) Modifier.clickable(onClick = onClick)
-                else Modifier
+                if (cell.inCurrentMonth) {
+                    Modifier
+                        .clickable(onClick = onClick)
+                        .testTag("calendar_day_cell")
+                } else Modifier
             )
             .padding(2.dp),
         contentAlignment = Alignment.Center

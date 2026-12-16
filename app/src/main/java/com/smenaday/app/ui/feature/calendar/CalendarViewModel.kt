@@ -55,10 +55,15 @@ import java.time.YearMonth
 data class CalendarUiState(
     val isLoading: Boolean = true,
     val month: YearMonth? = null,
+    /** Смена на сегодня (идёт сейчас или запланирована на сегодня). */
     val currentShift: EffectiveDay? = null,
+    /** Идёт ли сегодняшняя смена прямо сейчас. */
+    val currentShiftRunning: Boolean = false,
+    /** Следующая рабочая смена после сегодняшней. */
     val nextShift: EffectiveDay? = null,
     val overlayName: String? = null,
     val overlayCurrentShift: EffectiveDay? = null,
+    val overlayCurrentShiftRunning: Boolean = false,
     val overlayNextShift: EffectiveDay? = null
 )
 
@@ -205,15 +210,32 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 } else {
                     val start = DateTimeConverters.localDateToUtcMillis(notesRangeStart)
                     val end = DateTimeConverters.localDateToUtcMillis(notesRangeEnd)
-                    db.noteDao().getNotesInRange(p.id, start, end).map { entities ->
-                        val byDate = entities
-                            .groupBy { DateTimeConverters.utcMillisToLocalDate(it.dateUtc) }
-                            .mapValues { (_, list) -> list.map { it.toDomain() } }
+                    db.noteDao().getNotesInRangeOrRecurring(p.id, start, end).map { entities ->
+                        val byDate = mutableMapOf<LocalDate, MutableList<Note>>()
+                        entities.forEach { entity ->
+                            val note = entity.toDomain()
+                            val date = DateTimeConverters.utcMillisToLocalDate(entity.dateUtc)
+                            if (!entity.isYearlyRecurring) {
+                                if (date in notesRangeStart..notesRangeEnd) {
+                                    byDate.getOrPut(date) { mutableListOf() }.add(note)
+                                }
+                            } else {
+                                // Ежегодная заметка: раскладываем по всем годам диапазона
+                                for (year in notesRangeStart.year..notesRangeEnd.year) {
+                                    val recurring = runCatching {
+                                        LocalDate.of(year, date.month, date.dayOfMonth)
+                                    }.getOrNull() ?: continue
+                                    if (recurring in notesRangeStart..notesRangeEnd) {
+                                        byDate.getOrPut(recurring) { mutableListOf() }.add(note)
+                                    }
+                                }
+                            }
+                        }
                         val reminderDates = reminders
                             .filter { it.isEnabled }
                             .map { DateTimeConverters.utcMillisToLocalDate(it.dateUtc) }
                             .toSet()
-                        byDate to reminderDates
+                        byDate.mapValues { (_, list) -> list.toList() } to reminderDates
                     }
                 }
             }
@@ -453,7 +475,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun onNoteAdded(date: LocalDate, text: String) {
+    fun onNoteAdded(date: LocalDate, text: String, isYearlyRecurring: Boolean = false) {
         viewModelScope.launch {
             val c = cache.value ?: return@launch
             val existing = c.notes[date].orEmpty()
@@ -463,7 +485,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     profileId = c.profile.id,
                     dateUtc = DateTimeConverters.localDateToUtcMillis(date),
                     position = existing.size,
-                    text = text
+                    text = text,
+                    isYearlyRecurring = isYearlyRecurring
                 )
             )
         }
@@ -478,7 +501,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     profileId = c.profile.id,
                     dateUtc = note.dateUtc,
                     position = note.position,
-                    text = note.text
+                    text = note.text,
+                    isYearlyRecurring = note.isYearlyRecurring
                 )
             )
         }
@@ -709,7 +733,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         if (c == null) return CalendarUiState(isLoading = true)
 
         val now = LocalDateTime.now()
-        val (current, next) = CurrentShiftResolver.getCurrentAndNext(
+        val status = CurrentShiftResolver.getTodayStatus(
             now = now,
             profileId = c.profile.id,
             pattern = c.pattern,
@@ -718,24 +742,28 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         )
         var overlayCurrent: EffectiveDay? = null
         var overlayNext: EffectiveDay? = null
+        var overlayRunning = false
         if (overlay != null) {
-            val (oc, on) = CurrentShiftResolver.getCurrentAndNext(
+            val os = CurrentShiftResolver.getTodayStatus(
                 now = now,
                 profileId = overlay.profile.id,
                 pattern = overlay.pattern,
                 overrides = overlay.overrides,
                 shiftTypes = overlay.shiftTypes
             )
-            overlayCurrent = oc
-            overlayNext = on
+            overlayCurrent = os.todayShift
+            overlayNext = os.nextShift
+            overlayRunning = os.isRunning
         }
         return CalendarUiState(
             isLoading = false,
             month = month,
-            currentShift = current,
-            nextShift = next,
+            currentShift = status.todayShift,
+            currentShiftRunning = status.isRunning,
+            nextShift = status.nextShift,
             overlayName = overlay?.profile?.name,
             overlayCurrentShift = overlayCurrent,
+            overlayCurrentShiftRunning = overlayRunning,
             overlayNextShift = overlayNext
         )
     }
@@ -836,7 +864,10 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         taxDisplayMode = taxDisplayMode,
         hourPrecision = hourPrecision,
         nightIntervalStart = nightIntervalStart,
-        nightIntervalEnd = nightIntervalEnd
+        nightIntervalEnd = nightIntervalEnd,
+        payMode = payMode,
+        monthlySalary = monthlySalary,
+        salaryShiftTypeIds = salaryShiftTypeIds
     )
 
     private fun ProfileEntity.toDomain() = Profile(
@@ -857,7 +888,9 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         salaryNormHoursMonth = salaryNormHoursMonth,
         nightBonusType = nightBonusType, nightBonusValue = nightBonusValue,
         alarmMinutesBefore = alarmMinutesBefore, isPaid = isPaid,
-        paidFixedPerDay = paidFixedPerDay
+        paidFixedPerDay = paidFixedPerDay,
+        isFullNightShift = isFullNightShift,
+        isSalaryDerived = isSalaryDerived
     )
 
     private fun DayOverrideEntity.toDomain() = DayOverride(
@@ -868,7 +901,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     private fun NoteEntity.toDomain() = Note(
         id = id, profileId = profileId, dateUtc = dateUtc,
-        position = position, text = text
+        position = position, text = text,
+        isYearlyRecurring = isYearlyRecurring
     )
 
     private fun ReminderEntity.toDomain() = Reminder(

@@ -33,6 +33,13 @@ object SyncManager {
     private const val PORT = 8080
     private const val TIMEOUT_MS = 10_000
 
+    private var activeSession: SyncSession? = null
+
+    fun stopActiveServer() {
+        activeSession?.stop()
+        activeSession = null
+    }
+
     // ---------- Server (отправка) ----------
 
     /**
@@ -44,6 +51,7 @@ object SyncManager {
         context: Context,
         onSent: () -> Unit
     ): SyncSession? = withContext(Dispatchers.IO) {
+        stopActiveServer()
         val ip = localIpAddress() ?: return@withContext null
         // 6-значный PIN: 4 цифры перебирались по LAN за секунды.
         val pin = Random.nextInt(100_000, 1_000_000).toString()
@@ -88,7 +96,9 @@ object SyncManager {
 
         return@withContext try {
             server.start(5000, false)
-            SyncSession("http://$ip:$PORT/$pin", pin, server)
+            SyncSession("http://$ip:$PORT/$pin", pin, server).also {
+                activeSession = it
+            }
         } catch (t: Throwable) {
             null
         }

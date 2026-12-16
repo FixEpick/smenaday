@@ -192,13 +192,20 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         val shiftCost = if (monthlyFixed) {
             StatsCalculator.fixedSalaryShiftCost(period, p, shiftTypes, pat, ovs, s)
         } else 0.0
+        // Цена смены «от оклада» за текущий месяц (оклад / кол-во основных смен)
+        val monthPeriod = StatsPeriod(month.atDay(1), month.plusMonths(1).atDay(1))
+        val derivedShiftCost = run {
+            val n = StatsCalculator.mainShiftCount(monthPeriod, p, shiftTypes, pat, ovs, s)
+            val salary = s?.monthlySalary ?: 0.0
+            if (n > 0 && salary > 0.0) salary / n else 0.0
+        }
         val categories = ShiftCategory.entries.mapNotNull { category ->
             val type = shiftTypes.firstOrNull { it.category == category } ?: return@mapNotNull null
             val unpaidOffDay = category !in WORKING_CATEGORIES &&
                 (type.payMethod == PayMethod.NONE || !type.isPaid)
             if (unpaidOffDay) return@mapNotNull null
             val single = StatsCalculator.calculateStats(
-                period, p, listOf(type), pat, ovs, s
+                period, p, listOf(type), pat, ovs, s, allShiftTypes = shiftTypes
             )
             if (single.totalShifts == 0 && single.basePay == 0.0 && single.nightPay == 0.0) {
                 null
@@ -214,7 +221,11 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                     hours = single.totalHours,
                     pay = if (inSalary) single.totalShifts * shiftCost
                     else single.basePay + single.nightPay + single.overtimePay,
-                    payPerShift = if (inSalary) shiftCost else null
+                    payPerShift = when {
+                        inSalary -> shiftCost
+                        type.isSalaryDerived && derivedShiftCost > 0.0 -> derivedShiftCost
+                        else -> null
+                    }
                 )
             }
         }
@@ -465,7 +476,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         salaryNormHoursMonth = salaryNormHoursMonth,
         nightBonusType = nightBonusType, nightBonusValue = nightBonusValue,
         alarmMinutesBefore = alarmMinutesBefore, isPaid = isPaid,
-        paidFixedPerDay = paidFixedPerDay
+        paidFixedPerDay = paidFixedPerDay,
+        isFullNightShift = isFullNightShift,
+        isSalaryDerived = isSalaryDerived
     )
 
     private fun DayOverrideEntity.toDomain() = DayOverride(

@@ -6,6 +6,7 @@ import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.domain.ShiftPattern
 import com.smenaday.app.core.model.domain.ShiftType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -99,6 +100,41 @@ class CurrentShiftResolverTest {
         assertNotNull(current)
         assertEquals(LocalDate.of(2024, 1, 2), current!!.date)
         assertEquals(ShiftCategory.DAY, current.category)
+    }
+
+    @Test
+    fun `morning before night shift shows today shift and next is tomorrow`() {
+        val pat = pattern("NIGHT")
+        val types = listOf(nightType())
+        // 2 января, 10:00 — вчерашняя смена закончилась в 08:00, сегодняшняя начнётся в 20:00
+        val now = LocalDateTime.of(2024, 1, 2, 10, 0)
+
+        val status = CurrentShiftResolver.getTodayStatus(
+            now, profileId, pat, emptyList(), types
+        )
+
+        assertNotNull(status.todayShift)
+        assertEquals(LocalDate.of(2024, 1, 2), status.todayShift!!.date)
+        assertFalse(status.isRunning)
+        assertNotNull(status.nextShift)
+        assertEquals(LocalDate.of(2024, 1, 3), status.nextShift!!.date)
+    }
+
+    @Test
+    fun `running night shift is marked as running`() {
+        val pat = pattern("NIGHT")
+        val types = listOf(nightType())
+        val now = LocalDateTime.of(2024, 1, 2, 2, 0)
+
+        val status = CurrentShiftResolver.getTodayStatus(
+            now, profileId, pat, emptyList(), types
+        )
+
+        assertTrue(status.isRunning)
+        assertNotNull(status.todayShift)
+        assertEquals(LocalDate.of(2024, 1, 1), status.todayShift!!.date)
+        assertNotNull(status.nextShift)
+        assertEquals(LocalDate.of(2024, 1, 2), status.nextShift!!.date)
     }
 
     @Test

@@ -61,7 +61,9 @@ object StatsCalculator {
         shiftTypes: List<ShiftType>,
         pattern: ShiftPattern,
         overrides: List<DayOverride>,
-        settings: ProfileSettings? = null
+        settings: ProfileSettings? = null,
+        /** Полный список типов смен — для подсчёта основных смен (цена от оклада). */
+        allShiftTypes: List<ShiftType> = shiftTypes
     ): StatsResult {
         val nightStart = settings?.nightIntervalStart
             ?.let(DateTimeConverters::parseTime) ?: DEFAULT_NIGHT_START
@@ -79,6 +81,24 @@ object StatsCalculator {
         val fixedShiftCost = if (fixedShiftCount > 0) {
             settings!!.monthlySalary / fixedShiftCount
         } else 0.0
+
+        // Динамическая цена смены «от оклада»: оклад / кол-во основных смен в месяце.
+        // Основные смены — типы из оклада, а если они не заданы — «День» и «Ночь».
+        // Цена считается по месяцу конкретной даты (кэш — чтобы не пересчитывать).
+        val salary = settings?.monthlySalary ?: 0.0
+        val mainTypeIds = mainShiftTypeIds(allShiftTypes, salaryTypeIds)
+        val derivedCostByMonth = mutableMapOf<java.time.YearMonth, Double>()
+        fun derivedShiftCostFor(date: LocalDate): Double {
+            if (salary <= 0.0) return 0.0
+            val ym = java.time.YearMonth.from(date)
+            return derivedCostByMonth.getOrPut(ym) {
+                val monthPeriod = StatsPeriod(ym.atDay(1), ym.plusMonths(1).atDay(1))
+                val count = countFixedShifts(
+                    monthPeriod, profile, allShiftTypes, pattern, overrides, mainTypeIds
+                )
+                if (count > 0) salary / count else 0.0
+            }
+        }
 
         // Своя оплата за конкретный день (DayOverride.customPayAmount)
         val overrideByDate = overrides.associateBy { it.dateUtc }
@@ -128,7 +148,12 @@ object StatsCalculator {
                         }
                     }
 
-                    val shiftNightHours = nightOverlapHours(start, end, nightStart, nightEnd)
+                    // «Полная ночная смена» — все часы идут в ночные
+                    val shiftNightHours = if (shiftType.isFullNightShift) {
+                        hours
+                    } else {
+                        nightOverlapHours(start, end, nightStart, nightEnd)
+                    }
                     nightHours += shiftNightHours
 
                     val inSalary = monthlyFixed && shiftType.id in salaryTypeIds
@@ -137,6 +162,8 @@ object StatsCalculator {
                         inSalary -> fixedShiftCost
                         // Своя оплата за день (подработка и др.) — приоритет над ставкой типа
                         dayOverride?.customPayAmount != null -> dayOverride.customPayAmount
+                        // Динамическая цена: оклад / кол-во основных смен в месяце
+                        shiftType.isSalaryDerived -> derivedShiftCostFor(date)
                         else -> when (shiftType.payMethod) {
                             PayMethod.HOURLY -> hours * (shiftType.payAmount ?: 0.0)
                             PayMethod.FIXED_PER_SHIFT -> shiftType.payAmount ?: 0.0
@@ -219,6 +246,30 @@ object StatsCalculator {
         val ids = settings.salaryTypeIdSet()
         val n = countFixedShifts(period, profile, shiftTypes, pattern, overrides, ids)
         return if (n > 0) (settings?.monthlySalary ?: 0.0) / n else 0.0
+    }
+
+    /**
+     * Типы «основных смен» для расчёта цены от оклада:
+     * типы из оклада, а если их нет — смены «День» и «Ночь».
+     */
+    fun mainShiftTypeIds(shiftTypes: List<ShiftType>, salaryTypeIds: Set<Long>): Set<Long> =
+        salaryTypeIds.ifEmpty {
+            shiftTypes.filter {
+                it.category == ShiftCategory.DAY || it.category == ShiftCategory.NIGHT
+            }.map { it.id }.toSet()
+        }
+
+    /** Количество основных смен в периоде (для цены смены от оклада). */
+    fun mainShiftCount(
+        period: StatsPeriod,
+        profile: Profile,
+        shiftTypes: List<ShiftType>,
+        pattern: ShiftPattern,
+        overrides: List<DayOverride>,
+        settings: ProfileSettings?
+    ): Int {
+        val ids = mainShiftTypeIds(shiftTypes, settings.salaryTypeIdSet())
+        return countFixedShifts(period, profile, shiftTypes, pattern, overrides, ids)
     }
 
     /** Количество рабочих смен в периоде, входящих в оклад. */

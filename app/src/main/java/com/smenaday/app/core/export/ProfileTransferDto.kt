@@ -72,7 +72,9 @@ data class ShiftTypeDto(
     val nightBonusValue: Double?,
     val alarmMinutesBefore: Int,
     val isPaid: Boolean,
-    val paidFixedPerDay: Boolean
+    val paidFixedPerDay: Boolean,
+    val isFullNightShift: Boolean = false,
+    val isSalaryDerived: Boolean = false
 )
 
 @Serializable
@@ -149,7 +151,9 @@ data class BackupShiftTypeDto(
     val nightBonusValue: Double?,
     val alarmMinutesBefore: Int,
     val isPaid: Boolean,
-    val paidFixedPerDay: Boolean
+    val paidFixedPerDay: Boolean,
+    val isFullNightShift: Boolean = false,
+    val isSalaryDerived: Boolean = false
 )
 
 @Serializable
@@ -168,7 +172,8 @@ data class BackupNoteDto(
     val id: Long,
     val dateUtc: Long,
     val position: Int,
-    val text: String
+    val text: String,
+    val isYearlyRecurring: Boolean = false
 )
 
 @Serializable

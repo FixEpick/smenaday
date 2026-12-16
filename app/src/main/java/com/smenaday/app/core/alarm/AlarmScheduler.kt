@@ -172,7 +172,9 @@ object AlarmScheduler {
         salaryNormHoursMonth = salaryNormHoursMonth,
         nightBonusType = nightBonusType, nightBonusValue = nightBonusValue,
         alarmMinutesBefore = alarmMinutesBefore, isPaid = isPaid,
-        paidFixedPerDay = paidFixedPerDay
+        paidFixedPerDay = paidFixedPerDay,
+        isFullNightShift = isFullNightShift,
+        isSalaryDerived = isSalaryDerived
     )
 
     private fun com.smenaday.app.core.database.entity.DayOverrideEntity.toDomain() =

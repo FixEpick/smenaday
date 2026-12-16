@@ -39,6 +39,58 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate1To5_empty() {
+        helper.createDatabase(TEST_DB, 1).apply { close() }
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB, 5, true,
+            AppDatabase.MIGRATION_1_2,
+            AppDatabase.MIGRATION_2_3,
+            AppDatabase.MIGRATION_3_4,
+            AppDatabase.MIGRATION_4_5
+        )
+        db.close()
+    }
+
+    @Test
+    fun migrate4To5_addsRecurringNoteAndShiftFlagsWithDefaults() {
+        // v4: notes без isYearlyRecurring, shift_types без isFullNightShift/isSalaryDerived
+        helper.createDatabase(TEST_DB, 4).apply {
+            execSQL(
+                "INSERT INTO profiles (id, externalId, name, isOwn, color, createdAt, updatedAt, deviceId) " +
+                    "VALUES (1, 'ext', 'Test', 1, '#FF0000', 0, 0, 'dev')"
+            )
+            execSQL(
+                "INSERT INTO shift_types (id, profileId, category, displayName, color, " +
+                    "defaultStartTime, defaultEndTime, payMethod, payAmount, salaryNormHoursMonth, " +
+                    "nightBonusType, nightBonusValue, alarmMinutesBefore, isPaid, paidFixedPerDay) " +
+                    "VALUES (10, 1, 'NIGHT', 'Night', '#00FF00', '20:00', '08:00', 'HOURLY', 100.0, " +
+                    "NULL, 'NONE', 0.0, 60, 1, 0)"
+            )
+            execSQL(
+                "INSERT INTO notes (id, profileId, dateUtc, position, text) " +
+                    "VALUES (7, 1, 1700000000000, 0, 'note')"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB, 5, true, AppDatabase.MIGRATION_4_5
+        )
+
+        db.query("SELECT isFullNightShift, isSalaryDerived FROM shift_types WHERE id = 10")
+            .use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(0, c.getInt(0))
+                assertEquals(0, c.getInt(1))
+            }
+        db.query("SELECT isYearlyRecurring FROM notes WHERE id = 7").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        db.close()
+    }
+
+    @Test
     fun migrate3To4_preservesOverridesAndAddsCustomPay() {
         // v3: day_overrides без customPayAmount
         helper.createDatabase(TEST_DB, 3).apply {

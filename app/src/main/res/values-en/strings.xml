@@ -195,7 +195,7 @@
     <string name="notif_channel_alarms_desc">Notifications before your shift starts</string>
     <string name="notif_channel_reminders">Reminders</string>
     <string name="notif_channel_reminders_desc">Day reminders</string>
-    <string name="alarm_soon">Shift in %1$d min.</string>
+    <string name="alarm_soon">Shift in %1$s</string>
     <string name="alarm_now">Time to get up — your shift is starting!</string>
     <string name="reminders">Reminders</string>
     <string name="add_reminder">Add reminder</string>
@@ -340,4 +340,23 @@
     <string name="share_pdf">Share PDF</string>
     <string name="save_pdf">Save to file</string>
     <string name="pdf_generating">Creating PDF…</string>
+
+    <!-- Final UX update: notes / salary / night / exit -->
+    <string name="note_yearly_recurring">Repeat every year</string>
+    <string name="salary_derived_label">Price from monthly salary</string>
+    <string name="derived_pay_preview">Price this month: %1$s (%2$s)</string>
+    <string name="derived_pay_no_salary">Set the monthly salary in Pay &amp; finance</string>
+    <string name="full_night_shift_label">Count the whole shift as night</string>
+    <string name="dynamic_color_hint">Use your phone\'s system theme colors (Material You)</string>
+    <string name="shift_running">Ongoing</string>
+    <string name="exit_confirm_message">Do you really want to exit the app?</string>
+    <string name="exit_confirm_yes">Yes</string>
+    <string name="duration_days">%1$dd</string>
+    <string name="duration_hours">%1$dh</string>
+    <string name="duration_minutes">%1$dm</string>
+
+    <plurals name="shifts_count">
+        <item quantity="one">%1$d shift</item>
+        <item quantity="other">%1$d shifts</item>
+    </plurals>
 </resources>

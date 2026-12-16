@@ -42,6 +42,7 @@ import com.smenaday.app.core.domain.EffectiveDay
 import com.smenaday.app.core.domain.StatsResult
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.domain.ShiftType
+import com.smenaday.app.core.util.DurationFormatter
 import com.smenaday.app.ui.theme.ShiftColors
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -643,7 +644,7 @@ class ShiftWidget : GlanceAppWidget() {
         return "$dow, ${dateShort(date)}"
     }
 
-    /** "осталось 3:12" / "через 2:05" для рабочей смены, иначе null. */
+    /** "осталось 1 д. 6 ч. 56 мин." / "через 2 д. 3 ч." для рабочей смены, иначе null. */
     private fun statusText(context: Context, day: EffectiveDay?, now: LocalDateTime): String? {
         if (day == null || !day.isWorking) return null
         val start = day.startDateTime() ?: return null
@@ -655,9 +656,7 @@ class ShiftWidget : GlanceAppWidget() {
         }
         val target = if (res == R.string.widget_in) start else end
         val minutes = java.time.Duration.between(now, target).toMinutes().coerceAtLeast(0)
-        val h = minutes / 60
-        val m = minutes % 60
-        return context.getString(res, "%d:%02d".format(h, m))
+        return context.getString(res, DurationFormatter.format(context, minutes))
     }
 
     private fun dayLine(context: Context, day: EffectiveDay?): String {

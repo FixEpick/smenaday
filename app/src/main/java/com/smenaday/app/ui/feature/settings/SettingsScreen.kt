@@ -52,8 +52,11 @@ enum class SettingsPage { MAIN, SHIFT_TYPES, SCHEDULE, FINANCE, DATA, PERMISSION
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel = viewModel(),
-    /** Стартовая страница (например, FINANCE сразу после онбординга). */
-    initialPage: SettingsPage? = null,
+    /** Текущая вложенная страница (состояние поднято в MainScreen для «Назад»). */
+    page: SettingsPage = SettingsPage.MAIN,
+    onPageChange: (SettingsPage) -> Unit = {},
+    /** Первичная настройка финансов после онбординга. */
+    firstRun: Boolean = false,
     /** Выход из настроек целиком (возврат на вкладку календаря). */
     onExit: (() -> Unit)? = null
 ) {
@@ -62,9 +65,8 @@ fun SettingsScreen(
     val importConflict by viewModel.importConflict.collectAsState()
     val importEvent by viewModel.importEvent.collectAsState()
     val restoreEvent by viewModel.restoreEvent.collectAsState()
-    var page by remember { mutableStateOf(initialPage ?: SettingsPage.MAIN) }
-    // Первичная настройка финансов после онбординга: «Назад»/«Сохранить» → выход в календарь
-    val firstRunFinance = initialPage == SettingsPage.FINANCE && onExit != null
+    // Первичная настройка финансов после онбординга: «Сохранить» → выход в календарь
+    val firstRunFinance = firstRun && onExit != null
     var showProfileDialog by remember { mutableStateOf(false) }
     var showQrDialog by remember { mutableStateOf(false) }
     var showSyncSendDialog by remember { mutableStateOf(false) }
@@ -266,7 +268,7 @@ fun SettingsScreen(
                 },
                 navigationIcon = {
                     if (page != SettingsPage.MAIN) {
-                        IconButton(onClick = { page = SettingsPage.MAIN }) {
+                        IconButton(onClick = { onPageChange(SettingsPage.MAIN) }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                         }
                     }
@@ -274,11 +276,16 @@ fun SettingsScreen(
             )
         }
     ) { padding ->
+        // Сброс позиции скролла в самое начало при открытии любого подэкрана
+        val scrollState = rememberScrollState()
+        LaunchedEffect(page) {
+            scrollState.scrollTo(0)
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -287,18 +294,19 @@ fun SettingsScreen(
                     state = state,
                     backupSettings = backupSettings,
                     viewModel = viewModel,
-                    onShiftTypesClick = { page = SettingsPage.SHIFT_TYPES },
-                    onScheduleClick = { page = SettingsPage.SCHEDULE },
-                    onFinanceClick = { page = SettingsPage.FINANCE },
-                    onDataClick = { page = SettingsPage.DATA },
-                    onPermissionsClick = { page = SettingsPage.PERMISSIONS },
+                    onShiftTypesClick = { onPageChange(SettingsPage.SHIFT_TYPES) },
+                    onScheduleClick = { onPageChange(SettingsPage.SCHEDULE) },
+                    onFinanceClick = { onPageChange(SettingsPage.FINANCE) },
+                    onDataClick = { onPageChange(SettingsPage.DATA) },
+                    onPermissionsClick = { onPageChange(SettingsPage.PERMISSIONS) },
                     onProfileClick = { showProfileDialog = true },
-                    onHelpClick = { page = SettingsPage.HELP },
-                    onAboutClick = { page = SettingsPage.ABOUT }
+                    onHelpClick = { onPageChange(SettingsPage.HELP) },
+                    onAboutClick = { onPageChange(SettingsPage.ABOUT) }
                 )
                 SettingsPage.SHIFT_TYPES -> ShiftTypesContent(
                     shiftTypes = state.shiftTypes,
-                    onUpdate = viewModel::updateShiftType
+                    onUpdate = viewModel::updateShiftType,
+                    derivedPrice = state.derivedSalaryPrice
                 )
                 SettingsPage.SCHEDULE -> ScheduleContent(
                     cycleDays = state.cycleDays,
@@ -306,7 +314,7 @@ fun SettingsScreen(
                     startDateUtc = state.scheduleStartDateUtc,
                     onSave = { cycle, startIndex, startDateUtc ->
                         viewModel.updateCycle(cycle, startIndex, startDateUtc)
-                        page = SettingsPage.MAIN
+                        onPageChange(SettingsPage.MAIN)
                     }
                 )
                 SettingsPage.FINANCE -> FinanceContent(
@@ -314,7 +322,7 @@ fun SettingsScreen(
                     viewModel = viewModel,
                     onSaved = {
                         if (firstRunFinance) onExit?.invoke()
-                        else page = SettingsPage.MAIN
+                        else onPageChange(SettingsPage.MAIN)
                     }
                 )
                 SettingsPage.DATA -> DataContent(
@@ -455,6 +463,7 @@ private fun MainSettingsContent(
         )
         SettingSwitchRow(
             title = stringResource(R.string.dynamic_color),
+            subtitle = stringResource(R.string.dynamic_color_hint),
             checked = state.dynamicColor,
             onCheckedChange = viewModel::setDynamicColor
         )

@@ -17,7 +17,9 @@ data class Note(
     val profileId: Long,
     val dateUtc: Long,
     val position: Int,
-    val text: String
+    val text: String,
+    /** Повторять заметку каждый год (совпадение дня/месяца). */
+    val isYearlyRecurring: Boolean = false
 )
 
 data class Reminder(
