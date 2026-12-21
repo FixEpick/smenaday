@@ -10,6 +10,9 @@ permissions:
 
 jobs:
   release:
+    # Бета-теги (например v1.9.3-beta.1) на GitHub не публикуем:
+    # release-workflow собирает только stable-релизы.
+    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,29 +27,20 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v3
 
-      - name: Determine flavor, version and prerelease from tag
+      - name: Determine version from tag
         id: meta
         run: |
           TAG="${GITHUB_REF_NAME}"
           VERSION="${TAG#v}"
-          if [[ "$TAG" == *"-"* ]]; then
-            FLAVOR="beta"
-            PRERELEASE="true"
-          else
-            FLAVOR="stable"
-            PRERELEASE="false"
-          fi
-          CAP_FLAVOR="$(tr '[:lower:]' '[:upper:]' <<< ${FLAVOR:0:1})${FLAVOR:1}"
-          echo "flavor=$FLAVOR" >> "$GITHUB_OUTPUT"
-          echo "cap_flavor=$CAP_FLAVOR" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "flavor=stable" >> "$GITHUB_OUTPUT"
+          echo "cap_flavor=Stable" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Tag=$TAG | Flavor=$FLAVOR | Version=$VERSION | Prerelease=$PRERELEASE"
+          echo "Tag=$TAG | Flavor=stable | Version=$VERSION"
 
       - name: Decode keystore
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app/release.keystore
 
-      - name: Build signed release (${{ steps.meta.outputs.flavor }})
+      - name: Build signed release (stable)
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/app/release.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -55,14 +49,14 @@ jobs:
           VERSION_NAME: ${{ steps.meta.outputs.version }}
         run: |
           chmod +x ./gradlew
-          ./gradlew "assemble${{ steps.meta.outputs.cap_flavor }}Release" --no-daemon
+          # Retry на случай 429 от Maven Central
+          bash .github/scripts/gradlew-retry.sh assembleStableRelease --no-daemon
 
       - name: Compute SHA-256 and rename APK
         id: sha
         run: |
-          FLAVOR="${{ steps.meta.outputs.flavor }}"
           VERSION="${{ steps.meta.outputs.version }}"
-          APK=$(ls app/build/outputs/apk/${FLAVOR}/release/*.apk | head -n1)
+          APK=$(ls app/build/outputs/apk/stable/release/*.apk | head -n1)
           SHA=$(sha256sum "$APK" | awk '{print $1}')
           FINAL="smenaday-v${VERSION}.apk"
           cp "$APK" "$FINAL"
@@ -99,17 +93,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ steps.sha.outputs.file }}
-          prerelease: ${{ steps.meta.outputs.prerelease }}
+          prerelease: false
           generate_release_notes: true
           body: |
-            **Канал**: `${{ steps.meta.outputs.flavor }}` 
-            **Версия**: `${{ steps.meta.outputs.version }}` 
-            **versionCode**: `${{ steps.vc.outputs.code }}` 
-            **SHA-256**: `${{ steps.sha.outputs.sha }}` 
+            **Канал**: `stable`
+            **Версия**: `${{ steps.meta.outputs.version }}`
+            **versionCode**: `${{ steps.vc.outputs.code }}`
+            **SHA-256**: `${{ steps.sha.outputs.sha }}`
 
-            **Пакеты**:
-            - Stable: `com.smenaday.app` 
-            - Beta: `com.smenaday.app.beta` (ставится рядом со stable)
+            **Пакет**: `com.smenaday.app`
 
             Обновление через [Obtainium](https://github.com/ImranR98/Obtainium) или вручную APK — устанавливайте поверх текущей версии, не удаляя приложение.
 

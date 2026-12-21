@@ -15,5 +15,10 @@ keystore.b64
 *.aab
 /screenshots/
 
+# Временные копии файлов (например, gradle.properties.new)
+*.new
+# Дампы кучи JVM
+*.hprof
+
 # Local agent/IDE artifacts
 /.artifacts/

@@ -22,14 +22,16 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
+      # Каждый шаг Gradle обёрнут в retry-цикл (3 попытки, пауза 25 с):
+      # Maven Central периодически отдаёт 429 Too Many Requests.
       - name: Unit tests + debug build (all flavors)
-        run: ./gradlew testStableDebugUnitTest testBetaDebugUnitTest assembleStableDebug assembleBetaDebug --no-daemon
+        run: bash .github/scripts/gradlew-retry.sh testStableDebugUnitTest testBetaDebugUnitTest assembleStableDebug assembleBetaDebug --no-daemon
 
       - name: Lint
-        run: ./gradlew lintStableDebug lintBetaDebug --no-daemon
+        run: bash .github/scripts/gradlew-retry.sh lintStableDebug lintBetaDebug --no-daemon
 
       - name: detekt
-        run: ./gradlew detekt --no-daemon
+        run: bash .github/scripts/gradlew-retry.sh detekt --no-daemon
 
       - name: Upload debug APKs
         if: always()
