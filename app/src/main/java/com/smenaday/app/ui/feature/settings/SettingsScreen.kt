@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -33,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -249,12 +249,13 @@ fun SettingsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0),
                 title = {
                     Text(
-                        when (page) {
+                        text = when (page) {
                             SettingsPage.MAIN -> stringResource(R.string.settings_title)
                             SettingsPage.SHIFT_TYPES -> stringResource(R.string.shift_types_title)
                             SettingsPage.SCHEDULE -> stringResource(R.string.schedule_settings)
@@ -263,7 +264,9 @@ fun SettingsScreen(
                             SettingsPage.PERMISSIONS -> stringResource(R.string.permissions_title)
                             SettingsPage.HELP -> stringResource(R.string.help_title)
                             SettingsPage.ABOUT -> stringResource(R.string.about_title)
-                        }
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
@@ -286,7 +289,7 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(scrollState)
-                .padding(12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             when (page) {
@@ -463,9 +466,9 @@ private fun MainSettingsContent(
         )
         SettingSwitchRow(
             title = stringResource(R.string.dynamic_color),
-            subtitle = stringResource(R.string.dynamic_color_hint),
             checked = state.dynamicColor,
-            onCheckedChange = viewModel::setDynamicColor
+            onCheckedChange = viewModel::setDynamicColor,
+            infoText = stringResource(R.string.dynamic_color_hint)
         )
         LanguageSelector(
             selected = state.language,
@@ -535,7 +538,6 @@ private fun MainSettingsContent(
             title = stringResource(R.string.about_title),
             subtitle = stringResource(R.string.about_button_sub),
             value = "",
-            icon = Icons.Default.Info,
             onClick = onAboutClick
         )
     }

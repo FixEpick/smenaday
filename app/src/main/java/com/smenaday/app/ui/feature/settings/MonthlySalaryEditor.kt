@@ -2,8 +2,6 @@ package com.smenaday.app.ui.feature.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,13 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,11 +42,13 @@ import com.smenaday.app.R
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.ui.util.categoryLabel
+import com.smenaday.app.ui.util.formatMoney
 
 @Composable
 internal fun MonthlySalaryEditor(
     shiftTypes: List<ShiftTypeEntity>,
     currency: String,
+    derivedPrice: DerivedSalaryPrice? = null,
     salaryText: String,
     selectedIds: Set<Long>,
     onSalaryChange: (String) -> Unit,
@@ -92,41 +91,39 @@ internal fun MonthlySalaryEditor(
         )
 
         // Вертикальный список смен с чекбоксами
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column {
-                eligible.forEachIndexed { index, type ->
-                    val name = type.displayName.ifBlank { categoryLabel(type.category) }
-                    val time = listOfNotNull(type.defaultStartTime, type.defaultEndTime)
-                        .joinToString(" – ")
-                    Row(
+        Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            eligible.forEachIndexed { index, type ->
+                val name = type.displayName.ifBlank { categoryLabel(type.category) }
+                val time = listOfNotNull(type.defaultStartTime, type.defaultEndTime)
+                    .joinToString(" – ")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleType(type.id) }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleType(type.id) }
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(parseColorSafe(type.color))
-                        )
-                        Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text(name, style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                time.ifEmpty { stringResource(R.string.no_time) },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Checkbox(
-                            checked = type.id in selectedIds,
-                            onCheckedChange = { onToggleType(type.id) }
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(parseColorSafe(type.color))
+                    )
+                    Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(name, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            time.ifEmpty { stringResource(R.string.no_time) },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (index < eligible.lastIndex) {
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp))
-                    }
+                    Checkbox(
+                        checked = type.id in selectedIds,
+                        onCheckedChange = { onToggleType(type.id) }
+                    )
+                }
+                if (index < eligible.lastIndex) {
+                    HorizontalDivider()
                 }
             }
         }
@@ -139,41 +136,39 @@ internal fun MonthlySalaryEditor(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 10.dp)
             )
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    extraTypes.forEachIndexed { index, type ->
-                        val name = type.displayName.ifBlank { categoryLabel(type.category) }
-                        Row(
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                extraTypes.forEachIndexed { index, type ->
+                    val name = type.displayName.ifBlank { categoryLabel(type.category) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { editingExtra = type }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { editingExtra = type }
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(parseColorSafe(type.color))
-                            )
-                            Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-                                Text(name, style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    rateText(type, currency),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                Icons.Outlined.Edit,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(parseColorSafe(type.color))
+                        )
+                        Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(name, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                rateText(type, currency, derivedPrice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (index < extraTypes.lastIndex) {
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp))
-                        }
+                        Icon(
+                            Icons.Outlined.Edit,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (index < extraTypes.lastIndex) {
+                        HorizontalDivider()
                     }
                 }
             }
@@ -182,39 +177,39 @@ internal fun MonthlySalaryEditor(
         // Информационная карточка с динамическим пересчётом
         preview?.let { p ->
             if (p.salary > 0) {
-                Card(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    )
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .padding(12.dp)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = stringResource(
-                                R.string.finance_preview_line,
-                                p.shifts,
-                                formatMoney(p.costPerShift, currency)
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Text(
-                            text = stringResource(R.string.finance_preview_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
+                    Text(
+                        text = stringResource(
+                            R.string.finance_preview_line,
+                            p.shifts,
+                            formatMoney(p.costPerShift, currency)
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Text(
+                        text = stringResource(R.string.finance_preview_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                 }
             }
         }
     }
 
+    // Тот же редактор типа смены, что и в «Типах смен»
     editingExtra?.let { type ->
-        PayRateDialog(
+        EditShiftTypeDialog(
             type = type,
+            derivedPrice = derivedPrice,
             onDismiss = { editingExtra = null },
             onSave = {
                 onUpdateType(it)

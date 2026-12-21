@@ -52,6 +52,122 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate1To6_empty() {
+        helper.createDatabase(TEST_DB, 1).apply { close() }
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB, 6, true,
+            AppDatabase.MIGRATION_1_2,
+            AppDatabase.MIGRATION_2_3,
+            AppDatabase.MIGRATION_3_4,
+            AppDatabase.MIGRATION_4_5,
+            AppDatabase.MIGRATION_5_6
+        )
+        db.close()
+    }
+
+    @Test
+    fun migrate1To7_empty() {
+        helper.createDatabase(TEST_DB, 1).apply { close() }
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB, 7, true,
+            AppDatabase.MIGRATION_1_2,
+            AppDatabase.MIGRATION_2_3,
+            AppDatabase.MIGRATION_3_4,
+            AppDatabase.MIGRATION_4_5,
+            AppDatabase.MIGRATION_5_6,
+            AppDatabase.MIGRATION_6_7
+        )
+        db.close()
+    }
+
+    @Test
+    fun migrate6To7_resetsFullNightShiftForNonNightCategories() {
+        // v6: флаг «полная ночная смена» включён у «Ночи», «Дня» и «Подработки»
+        helper.createDatabase(TEST_DB, 6).apply {
+            execSQL(
+                "INSERT INTO profiles (id, externalId, name, isOwn, color, createdAt, updatedAt, deviceId) " +
+                    "VALUES (1, 'ext', 'Test', 1, '#FF0000', 0, 0, 'dev')"
+            )
+            listOf(
+                Triple(10, "NIGHT", "20:00"),
+                Triple(11, "DAY", "08:00"),
+                Triple(12, "PART_TIME", "10:00")
+            ).forEach { (id, category, start) ->
+                execSQL(
+                    "INSERT INTO shift_types (id, profileId, category, displayName, color, " +
+                        "defaultStartTime, defaultEndTime, payMethod, payAmount, " +
+                        "salaryNormHoursMonth, nightBonusType, nightBonusValue, " +
+                        "alarmMinutesBefore, isPaid, paidFixedPerDay, isFullNightShift, " +
+                        "isSalaryDerived) " +
+                        "VALUES ($id, 1, '$category', '$category', '#00FF00', '$start', '20:00', " +
+                        "'HOURLY', 100.0, NULL, 'NONE', 0.0, 60, 1, 0, 1, 0)"
+                )
+            }
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB, 7, true, AppDatabase.MIGRATION_6_7
+        )
+
+        // «Ночь» сохраняет флаг, «День» и «Подработка» — сброшены
+        db.query("SELECT id, isFullNightShift FROM shift_types ORDER BY id").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(10, c.getInt(0))
+            assertEquals(1, c.getInt(1))
+            assertTrue(c.moveToNext())
+            assertEquals(11, c.getInt(0))
+            assertEquals(0, c.getInt(1))
+            assertTrue(c.moveToNext())
+            assertEquals(12, c.getInt(0))
+            assertEquals(0, c.getInt(1))
+        }
+        db.close()
+    }
+
+    @Test
+    fun migrate5To6_enablesFullNightShiftForNightCategoryOnly() {
+        // v5: у типов смен есть флаги, но isFullNightShift = 0 у всех
+        helper.createDatabase(TEST_DB, 5).apply {
+            execSQL(
+                "INSERT INTO profiles (id, externalId, name, isOwn, color, createdAt, updatedAt, deviceId) " +
+                    "VALUES (1, 'ext', 'Test', 1, '#FF0000', 0, 0, 'dev')"
+            )
+            execSQL(
+                "INSERT INTO shift_types (id, profileId, category, displayName, color, " +
+                    "defaultStartTime, defaultEndTime, payMethod, payAmount, salaryNormHoursMonth, " +
+                    "nightBonusType, nightBonusValue, alarmMinutesBefore, isPaid, paidFixedPerDay, " +
+                    "isFullNightShift, isSalaryDerived) " +
+                    "VALUES (10, 1, 'NIGHT', 'Night', '#00FF00', '20:00', '08:00', 'HOURLY', " +
+                    "100.0, NULL, 'NONE', 0.0, 60, 1, 0, 0, 0)"
+            )
+            execSQL(
+                "INSERT INTO shift_types (id, profileId, category, displayName, color, " +
+                    "defaultStartTime, defaultEndTime, payMethod, payAmount, salaryNormHoursMonth, " +
+                    "nightBonusType, nightBonusValue, alarmMinutesBefore, isPaid, paidFixedPerDay, " +
+                    "isFullNightShift, isSalaryDerived) " +
+                    "VALUES (11, 1, 'DAY', 'Day', '#0000FF', '08:00', '20:00', 'HOURLY', " +
+                    "100.0, NULL, 'NONE', 0.0, 60, 1, 0, 0, 0)"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB, 6, true, AppDatabase.MIGRATION_5_6
+        )
+
+        db.query("SELECT isFullNightShift FROM shift_types WHERE id = 10").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(1, c.getInt(0))
+        }
+        db.query("SELECT isFullNightShift FROM shift_types WHERE id = 11").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        db.close()
+    }
+
+    @Test
     fun migrate4To5_addsRecurringNoteAndShiftFlagsWithDefaults() {
         // v4: notes без isYearlyRecurring, shift_types без isFullNightShift/isSalaryDerived
         helper.createDatabase(TEST_DB, 4).apply {

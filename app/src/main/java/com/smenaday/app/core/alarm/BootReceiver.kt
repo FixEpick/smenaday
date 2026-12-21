@@ -31,6 +31,7 @@ class BootReceiver : BroadcastReceiver() {
                     ReminderScheduler.scheduleAll(appContext)
                     WidgetScheduler.ensurePeriodic(appContext)
                     WidgetScheduler.scheduleNow(appContext)
+                    WidgetScheduler.scheduleDailyRefresh(appContext)
                 }
             } finally {
                 pendingResult.finish()

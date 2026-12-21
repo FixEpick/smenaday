@@ -62,6 +62,7 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.smenaday.app.action.WIDGET_TICK" />
+                <action android:name="com.smenaday.app.action.WIDGET_DAILY" />
             </intent-filter>
         </receiver>
 

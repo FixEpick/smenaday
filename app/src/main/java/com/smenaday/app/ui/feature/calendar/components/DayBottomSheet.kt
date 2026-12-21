@@ -1,6 +1,5 @@
 package com.smenaday.app.ui.feature.calendar.components
 
-import android.app.TimePickerDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -59,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.smenaday.app.R
 import com.smenaday.app.core.domain.DateTimeConverters
@@ -72,8 +72,9 @@ import com.smenaday.app.ui.feature.calendar.CalendarViewModel
 import com.smenaday.app.ui.feature.calendar.DaySheetState
 import com.smenaday.app.ui.theme.ShiftColors
 import com.smenaday.app.ui.util.categoryLabel
+import com.smenaday.app.ui.util.clearFocusOnTap
+import com.smenaday.app.ui.util.showTimePickerDialog
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -132,12 +133,7 @@ fun DayBottomSheet(
         )
 
     fun pickTime(initial: String?, onPicked: (String) -> Unit) {
-        val parsed = DateTimeConverters.parseTime(initial) ?: LocalTime.of(8, 0)
-        TimePickerDialog(
-            context,
-            { _, hour, minute -> onPicked(String.format(Locale.US, "%02d:%02d", hour, minute)) },
-            parsed.hour, parsed.minute, true
-        ).show()
+        showTimePickerDialog(context, initial, onPicked = onPicked)
     }
 
     ModalBottomSheet(
@@ -149,6 +145,9 @@ fun DayBottomSheet(
                 .fillMaxWidth()
                 .fillMaxHeight(0.95f)
                 .imePadding()
+                // Шторка — отдельное окно: тап по пустому месту
+                // снимает фокус с поля ввода и скрывает клавиатуру
+                .clearFocusOnTap()
                 .padding(horizontal = 16.dp)
         ) {
             val sheetScrollState = rememberScrollState()
@@ -206,8 +205,8 @@ fun DayBottomSheet(
                         },
                         label = { Text(categoryLabel(category)) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = color.copy(alpha = 0.25f),
-                            selectedLabelColor = color
+                            selectedContainerColor = color.copy(alpha = 0.22f),
+                            selectedLabelColor = MaterialTheme.colorScheme.onSurface
                         ),
                         leadingIcon = {
                             Box(
@@ -243,7 +242,17 @@ fun DayBottomSheet(
                             checked = customTimeEnabled,
                             onCheckedChange = { enabled ->
                                 customTimeEnabled = enabled
-                                if (!enabled) {
+                                if (enabled) {
+                                    // Подставляем время по умолчанию, чтобы кнопки
+                                    // сразу показывали реальное время, а не "--:--"
+                                    val start = customStart ?: defaultStart
+                                    val end = customEnd ?: defaultEnd
+                                    customStart = start
+                                    customEnd = end
+                                    if (start != null || end != null) {
+                                        viewModel.onTimeCustomized(date, start, end)
+                                    }
+                                } else {
                                     viewModel.onTimeCustomized(date, null, null)
                                 }
                             }
@@ -251,7 +260,12 @@ fun DayBottomSheet(
                     }
                 }
                 if (customTimeEnabled) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // FlowRow: при крупном шрифте вторая кнопка переносится на новую строку
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         OutlinedButton(onClick = {
                             pickTime(customStart ?: defaultStart) { t ->
                                 customStart = t
@@ -376,10 +390,10 @@ fun DayBottomSheet(
                 }
             }
             if (!alarmByRule) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     OutlinedButton(onClick = {
                         pickTime(state.override?.manualAlarmTime) { t ->
@@ -461,13 +475,19 @@ fun DayBottomSheet(
             // Кнопки внизу
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (hasManualOverride) {
                     OutlinedButton(
                         onClick = { viewModel.onResetToCycleClicked(date) },
                         modifier = Modifier.weight(1f)
-                    ) { Text(stringResource(R.string.reset_to_cycle)) }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.reset_to_cycle),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
                 Button(
                     onClick = onDismiss,
@@ -482,7 +502,10 @@ fun DayBottomSheet(
             onDismissRequest = { showNoteDialog = false },
             title = { Text(stringResource(R.string.add_note)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.clearFocusOnTap()
+                ) {
                     OutlinedTextField(
                         value = newNoteText,
                         onValueChange = { newNoteText = it },
@@ -528,7 +551,10 @@ fun DayBottomSheet(
             onDismissRequest = { showReminderDialog = false },
             title = { Text(stringResource(R.string.add_reminder)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.clearFocusOnTap()
+                ) {
                     OutlinedTextField(
                         value = reminderMessage,
                         onValueChange = { reminderMessage = it },

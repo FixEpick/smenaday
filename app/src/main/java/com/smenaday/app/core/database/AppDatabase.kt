@@ -30,7 +30,7 @@ import com.smenaday.app.core.database.entity.ShiftTypeEntity
         NoteEntity::class,
         ReminderEntity::class
     ],
-    version = 5,
+    version = 7,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -55,7 +55,8 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "smenaday.db"
                 ).addMigrations(
-                    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5
+                    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
+                    MIGRATION_6_7
                 ).build().also { INSTANCE = it }
             }
         }
@@ -108,6 +109,35 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "ALTER TABLE shift_types ADD COLUMN isSalaryDerived INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
+        /**
+         * v5 → v6: для существующих типов смен категории «Ночь» включаем
+         * признак «полная ночная смена» — все часы смены идут в ночные.
+         */
+        internal val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "UPDATE shift_types SET isFullNightShift = 1 WHERE category = 'NIGHT'"
+                )
+            }
+        }
+
+        /**
+         * v6 → v7: сбрасываем «полную ночную смену» у всех категорий, кроме «Ночи».
+         *
+         * Флаг мог быть случайно включён в редакторе типа смены у «Дня» или
+         * «Подработки» — тогда все их часы падали в ночные (9 ночных смен
+         * превращались в 132 ночных часа). Пользователь может включить флаг
+         * обратно вручную — приложение его учитывает.
+         */
+        internal val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "UPDATE shift_types SET isFullNightShift = 0 " +
+                        "WHERE category != 'NIGHT' AND isFullNightShift = 1"
                 )
             }
         }

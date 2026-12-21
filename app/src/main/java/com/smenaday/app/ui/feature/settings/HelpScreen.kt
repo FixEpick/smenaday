@@ -33,7 +33,7 @@ fun HelpContent() {
 @Composable
 private fun HelpCard(questionRes: Int, answerRes: Int) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = stringResource(questionRes),
                 style = MaterialTheme.typography.titleSmall,

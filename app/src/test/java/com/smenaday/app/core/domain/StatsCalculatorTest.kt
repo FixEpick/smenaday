@@ -74,6 +74,16 @@ class StatsCalculatorTest {
         sequence = sequence
     )
 
+    private fun override(date: LocalDate, shiftTypeId: Long) =
+        com.smenaday.app.core.model.domain.DayOverride(
+            profileId = profileId,
+            dateUtc = DateTimeConverters.localDateToUtcMillis(date),
+            shiftTypeId = shiftTypeId,
+            customStartTime = null,
+            customEndTime = null,
+            manualAlarmTime = null
+        )
+
     @Test
     fun `night shift 20-08 with night interval 22-06 gives 8 night hours`() {
         val pat = pattern(1, "NIGHT")
@@ -162,6 +172,65 @@ class StatsCalculatorTest {
     }
 
     @Test
+    fun `overtime counts only part-time shifts not day shifts on rest days`() {
+        // Цикл DAY,OFF,OFF. Две подработки (12ч каждая) + смена «День» на выходной.
+        // В переработку идут только подработки — 24 часа, а не 36.
+        val pat = pattern(3, "DAY,OFF,OFF")
+        val day = shiftType(1, ShiftCategory.DAY, "08:00", "20:00")
+        val partTime = shiftType(2, ShiftCategory.PART_TIME, "08:00", "20:00")
+        fun override(date: LocalDate, typeId: Long) =
+            com.smenaday.app.core.model.domain.DayOverride(
+                profileId = profileId,
+                dateUtc = DateTimeConverters.localDateToUtcMillis(date),
+                shiftTypeId = typeId,
+                customStartTime = null,
+                customEndTime = null,
+                manualAlarmTime = null
+            )
+        val overrides = listOf(
+            override(LocalDate.of(2024, 1, 2), 2),
+            override(LocalDate.of(2024, 1, 3), 2),
+            override(LocalDate.of(2024, 1, 5), 1)
+        )
+        val period = StatsPeriod(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 7))
+
+        val result = StatsCalculator.calculateStats(
+            period = period,
+            profile = profile(),
+            shiftTypes = listOf(day, partTime),
+            pattern = pat,
+            overrides = overrides,
+            settings = settings()
+        )
+
+        assertEquals(24.0, result.overtimeHours, 0.001)
+        assertEquals(60.0, result.totalHours, 0.001)
+        assertEquals(5, result.totalShifts)
+    }
+
+    @Test
+    fun `nine full night shifts give 108 night hours`() {
+        // Ночная смена 20:00–08:00 с флагом «полная ночная смена»: 9 смен x 12ч.
+        val pat = pattern(1, "NIGHT")
+        val night = shiftType(1, ShiftCategory.NIGHT, "20:00", "08:00")
+            .copy(isFullNightShift = true)
+        val period = StatsPeriod(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 10))
+
+        val result = StatsCalculator.calculateStats(
+            period = period,
+            profile = profile(),
+            shiftTypes = listOf(night),
+            pattern = pat,
+            overrides = emptyList(),
+            settings = settings()
+        )
+
+        assertEquals(9, result.totalShifts)
+        assertEquals(108.0, result.totalHours, 0.001)
+        assertEquals(108.0, result.nightHours, 0.001)
+    }
+
+    @Test
     fun `full night shift counts all hours as night`() {
         val pat = pattern(1, "NIGHT")
         val night = shiftType(1, ShiftCategory.NIGHT, "20:00", "08:00")
@@ -174,6 +243,84 @@ class StatsCalculatorTest {
             shiftTypes = listOf(night),
             pattern = pat,
             overrides = emptyList(),
+            settings = settings()
+        )
+
+        assertEquals(12.0, result.totalHours, 0.001)
+        assertEquals(12.0, result.nightHours, 0.001)
+    }
+
+    @Test
+    fun `nine night shifts two part-time and eight day shifts give 108 night hours`() {
+        // Паттерн: 9 ночных + 8 дневных (цикл 17 дней), все смены по 12 часов.
+        // Поверх двух ночных дней ставятся подработки (08:00–20:00) — это переработка.
+        // Ожидаем: ночные = только 9 ночных смен x 12ч = 108 (подработки и день — 0),
+        // переработка = 2 подработки x 12ч = 24.
+        val night = shiftType(1, ShiftCategory.NIGHT, "20:00", "08:00")
+            .copy(isFullNightShift = true)
+        val day = shiftType(2, ShiftCategory.DAY, "08:00", "20:00")
+        val partTime = shiftType(3, ShiftCategory.PART_TIME, "08:00", "20:00")
+        val cycle = List(9) { "NIGHT" } + List(8) { "DAY" }
+        val pat = pattern(cycle.size, cycle.joinToString(","))
+        // Дни 18 и 19 цикла — снова NIGHT; заменяем их на подработки
+        val overrides = listOf(
+            override(LocalDate.of(2024, 1, 18), partTime.id),
+            override(LocalDate.of(2024, 1, 19), partTime.id)
+        )
+        val period = StatsPeriod(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 20))
+
+        val result = StatsCalculator.calculateStats(
+            period = period,
+            profile = profile(),
+            shiftTypes = listOf(night, day, partTime),
+            pattern = pat,
+            overrides = overrides,
+            settings = settings()
+        )
+
+        assertEquals(19, result.totalShifts)
+        assertEquals(19 * 12.0, result.totalHours, 0.001)
+        assertEquals(108.0, result.nightHours, 0.001)
+        assertEquals(24.0, result.overtimeHours, 0.001)
+    }
+
+    @Test
+    fun `part-time shift without night flag gives zero night hours`() {
+        val partTime = shiftType(3, ShiftCategory.PART_TIME, "20:00", "08:00")
+        val pat = pattern(1, "OFF")
+        val overrides = listOf(override(LocalDate.of(2024, 1, 1), partTime.id))
+        val period = StatsPeriod(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 2))
+
+        val result = StatsCalculator.calculateStats(
+            period = period,
+            profile = profile(),
+            shiftTypes = listOf(partTime),
+            pattern = pat,
+            overrides = overrides,
+            settings = settings()
+        )
+
+        // Ночная смена без флага — только пересечение с 22:00–06:00 (8ч)
+        assertEquals(12.0, result.totalHours, 0.001)
+        assertEquals(8.0, result.nightHours, 0.001)
+    }
+
+    @Test
+    fun `manually enabled full night flag is honored for non night category`() {
+        // Пользователь сам включил «полную ночную смену» у подработки —
+        // все её часы идут в ночные
+        val partTime = shiftType(3, ShiftCategory.PART_TIME, "08:00", "20:00")
+            .copy(isFullNightShift = true)
+        val pat = pattern(1, "OFF")
+        val overrides = listOf(override(LocalDate.of(2024, 1, 1), partTime.id))
+        val period = StatsPeriod(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 2))
+
+        val result = StatsCalculator.calculateStats(
+            period = period,
+            profile = profile(),
+            shiftTypes = listOf(partTime),
+            pattern = pat,
+            overrides = overrides,
             settings = settings()
         )
 

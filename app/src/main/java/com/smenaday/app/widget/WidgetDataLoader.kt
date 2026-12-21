@@ -86,15 +86,7 @@ internal object WidgetDataLoader {
                 )
             }
 
-            val cached = WidgetCache.read(appContext)
-            val (stats, categoryStats, currency) = if (cached != null && WidgetCache.isFresh(cached)) {
-                Triple(cached.result, cached.categories, cached.currency)
-            } else {
-                val computed = computeStats(base, YearMonth.from(today))
-                val cur = base.settings?.currencySymbol ?: "₽"
-                WidgetCache.write(appContext, computed.first, computed.second, cur)
-                Triple(computed.first, computed.second, cur)
-            }
+            val (stats, categoryStats, currency) = statsFor(appContext, base, today)
 
             // Ближайшие рабочие смены: сканируем 14 дней вперёд, берём до 3.
             val upcoming = (2..14).map { offset ->
@@ -129,6 +121,27 @@ internal object WidgetDataLoader {
             android.util.Log.e("ShiftWidget", "loadData failed", t)
             null
         }
+    }
+
+    /**
+     * Статистика месяца: из кэша, если он свеж И посчитан на сегодняшнюю дату,
+     * иначе пересчёт с записью в кэш. Второе условие важно на стыке месяцев:
+     * ночью 1-го числа вчерашний кэш ещё «молодой», но за прошлый месяц.
+     */
+    private fun statsFor(
+        context: Context,
+        base: BaseData,
+        today: LocalDate
+    ): Triple<StatsResult, List<CategoryStat>, String> {
+        val cached = WidgetCache.read(context)
+            ?.takeIf { WidgetCache.isFresh(it, today) }
+        if (cached != null) {
+            return Triple(cached.result, cached.categories, cached.currency)
+        }
+        val computed = computeStats(base, YearMonth.from(today))
+        val currency = base.settings?.currencySymbol ?: "₽"
+        WidgetCache.write(context, computed.first, computed.second, currency)
+        return Triple(computed.first, computed.second, currency)
     }
 
     /** Полный пересчёт статистики и запись в кэш (вызывается Worker'ом). */

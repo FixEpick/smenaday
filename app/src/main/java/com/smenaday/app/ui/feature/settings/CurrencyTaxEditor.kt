@@ -46,7 +46,7 @@ internal fun CurrencyTaxEditor(
         keyboard?.hide()
     }
 
-    Column(modifier = Modifier.padding(top = 8.dp)) {
+    Column {
         OutlinedTextField(
             value = currencyText,
             onValueChange = {

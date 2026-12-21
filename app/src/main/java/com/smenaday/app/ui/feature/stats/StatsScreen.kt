@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.smenaday.app.ui.feature.stats
 
 import android.app.Activity
@@ -13,6 +15,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -46,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +65,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.smenaday.app.R
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
@@ -66,6 +75,7 @@ import com.smenaday.app.core.export.PdfSharer
 import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.ui.theme.ShiftColors
+import com.smenaday.app.ui.util.formatMoney
 import com.smenaday.app.ui.util.monthNameOblique
 import com.smenaday.app.ui.util.monthTitle
 import java.time.format.TextStyle
@@ -133,6 +143,13 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = 12.sp,
+                    maxFontSize = 22.sp,
+                    stepSize = 1.sp
+                ),
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
@@ -141,12 +158,14 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
             }
         }
 
-        // Режим Месяц/Год + кнопка PDF (в обоих режимах)
-        Row(
+        // Режим Месяц/Год + кнопка PDF (в обоих режимах).
+        // FlowRow: при крупном шрифте и узком экране блок PDF переносится на строку ниже
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -164,8 +183,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 ) { viewModel.setMode(StatsMode.YEAR) }
             }
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 8.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 // Быстрый шаринг: сгенерировать PDF и открыть меню «Поделиться»
                 IconButton(
@@ -196,7 +214,9 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 ) {
                     Text(
                         if (pdfExporting) stringResource(R.string.pdf_generating)
-                        else stringResource(R.string.download_pdf)
+                        else stringResource(R.string.download_pdf),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -204,7 +224,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
 
         if (state.isLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Загрузка...")
+                Text(stringResource(R.string.loading))
             }
             return@Column
         }
@@ -214,7 +234,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Главная карточка: На руки / Грязными / НДФЛ
+            // Главная карточка: На руки / До вычета / НДФЛ
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -230,7 +250,7 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                         )
                         Text(
                             text = formatMoney(state.netPay, state.currency),
-                            style = MaterialTheme.typography.headlineLarge,
+                            style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -260,29 +280,38 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 }
             }
 
-            // Сетка показателей
+            // Сетка показателей: одинаковая высота плиток, даже если подпись
+            // перенеслась в две строки при крупном шрифте
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StatTile(
                         title = stringResource(R.string.hours),
-                        value = "${state.totalHours.toInt()}",
-                        modifier = Modifier.weight(1f)
+                        value = stringResource(R.string.hours_value, state.totalHours.toInt()),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                     )
                     StatTile(
                         title = stringResource(R.string.night_hours),
-                        value = "${state.nightHours.toInt()}",
+                        value = stringResource(R.string.hours_value, state.nightHours.toInt()),
                         onClick = { infoTile = "night" },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                     )
                     StatTile(
                         title = stringResource(R.string.overtime),
-                        value = "${state.overtimeHours.toInt()}",
+                        value = stringResource(R.string.hours_value, state.overtimeHours.toInt()),
                         highlight = state.overtimeHours > 0,
                         onClick = { infoTile = "overtime" },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                     )
                 }
             }
@@ -392,7 +421,8 @@ private fun MonthlyShiftsChart(
         }
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    val cardColors = CardDefaults.cardColors()
+    Card(modifier = Modifier.fillMaxWidth(), colors = cardColors) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -401,6 +431,8 @@ private fun MonthlyShiftsChart(
                     ),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 // Компактный переключатель режима
@@ -430,13 +462,13 @@ private fun MonthlyShiftsChart(
                     .fillMaxWidth()
                     .padding(top = 12.dp)
             ) {
-                val itemWidth = maxWidth / 6
+                val spacing = 6.dp
+                // Ровно 6 столбцов на экране; крайние выровнены по краям карточки
+                val itemWidth = (maxWidth - spacing * 5) / 6
                 Box(modifier = Modifier.fillMaxWidth()) {
                     LazyRow(
                         state = listState,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        // Внутренние отступы — крайние подписи не обрезаются у границ карточки
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(spacing)
                     ) {
                         items(bars) { bar ->
                             val value = barValue(bar)
@@ -451,7 +483,15 @@ private fun MonthlyShiftsChart(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    // Узкий столбец (6 на экран): при крупном шрифте
+                                    // сумма уменьшается, а не обрезается
+                                    autoSize = TextAutoSize.StepBased(
+                                        minFontSize = 7.sp,
+                                        maxFontSize = 11.sp,
+                                        stepSize = 1.sp
+                                    )
                                 )
                                 val targetHeight = if (value > 0) {
                                     (value * 96 / maxValue).toInt().coerceAtLeast(8)
@@ -484,23 +524,30 @@ private fun MonthlyShiftsChart(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(top = 4.dp)
                                 )
                             }
                         }
                     }
                     // Лёгкая тень у правого края — подсказка, что график свайпается
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .fillMaxHeight()
-                            .width(28.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color.Transparent, MaterialTheme.colorScheme.surface)
+                    // (только пока есть что скроллить вправо)
+                    val canScrollForward by remember {
+                        derivedStateOf { listState.canScrollForward }
+                    }
+                    if (canScrollForward) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .width(24.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color.Transparent, cardColors.containerColor)
+                                    )
                                 )
-                            )
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -518,6 +565,9 @@ private fun ChartModeButton(label: String, selected: Boolean, onClick: () -> Uni
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
             .background(
@@ -552,20 +602,29 @@ private fun StatTile(
         ),
         colors = CardDefaults.cardColors(
             containerColor = if (highlight) {
-                androidx.compose.ui.graphics.Color(0xFFFFE0B2)
+                MaterialTheme.colorScheme.tertiaryContainer
             } else {
                 MaterialTheme.colorScheme.surfaceVariant
             }
         )
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(title, style = MaterialTheme.typography.labelSmall)
+            Text(
+                title,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (highlight) MaterialTheme.colorScheme.onTertiaryContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(
                 value,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = if (highlight) {
-                    androidx.compose.ui.graphics.Color(0xFFE65100)
+                    MaterialTheme.colorScheme.onTertiaryContainer
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 }
@@ -613,7 +672,10 @@ private fun CategoryRow(cat: CategoryStats, currency: String) {
         Text(
             formatMoney(cat.pay, currency),
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp)
         )
     }
 }
@@ -643,12 +705,6 @@ private fun formatTaxPercent(value: Double): String =
     if (value % 1.0 == 0.0) value.toInt().toString()
     else String.format(Locale.getDefault(), "%.1f", value)
 
-private fun formatMoney(value: Double, currency: String): String {
-    val rounded = kotlin.math.round(value).toLong()
-    val formatted = String.format(Locale.getDefault(), "%,d", rounded).replace(',', ' ')
-    // Неразрывный пробел — знак валюты не переносится на новую строку
-    return "$formatted $currency"
-}
 
 @Composable
 private fun categoryLabel(category: ShiftCategory): String = when (category) {

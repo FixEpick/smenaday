@@ -28,6 +28,7 @@ import com.smenaday.app.ui.theme.ShiftColors
 import com.smenaday.app.ui.util.monthTitle
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.toColorInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import com.smenaday.app.core.model.domain.DayOverride
 import com.smenaday.app.core.model.domain.Note
@@ -46,11 +47,20 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.YearMonth
+import java.time.ZoneId
+import kotlin.time.Duration.Companion.milliseconds
+
+/** Минимальная пауза до перезапуска ожидания полуночи (защита от busy-loop). */
+private const val MIDNIGHT_MIN_DELAY_MS = 1_000L
+
+/** Интервал сверки системной даты: ручная смена даты/пояса не шлёт ON_RESUME. */
+private const val DATE_WATCH_INTERVAL_MS = 30_000L
 
 data class CalendarUiState(
     val isLoading: Boolean = true,
@@ -103,10 +113,90 @@ data class DaySheetState(
     val overrideCategory: ShiftCategory? = null
 )
 
+/** Ключ LRU-кэша сеток месяцев. [today] входит в ключ: иначе процесс,
+ *  проживший ночь, отдаёт из кэша подсветку вчерашнего дня. */
+internal data class MonthCellsKey(
+    val cache: CalendarCache,
+    val overlay: CalendarCache?,
+    val month: YearMonth,
+    val today: LocalDate
+)
+
 class CalendarViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
     private val uiSettingsRepository = UiSettingsRepository(application)
+
+    // ---------- Текущая дата ----------
+
+    private val _today = MutableStateFlow(LocalDate.now())
+
+    /**
+     * «Сегодня» как состояние: от него зависят подсветка дня, смены на сегодня
+     * и сетка месяцев. Обновляется в полночь и при возврате на экран — иначе
+     * процесс, проживший ночь, продолжает показывать вчерашнее число.
+     */
+    val today: StateFlow<LocalDate> = _today
+
+    /**
+     * Тик пересчёта: инкрементится при каждом [refreshToday]. Нужен, чтобы
+     * uiState переэмитился (статус смены «идёт / запланирована», таймеры),
+     * даже когда календарная дата не изменилась.
+     */
+    private val _refreshTick = MutableStateFlow(System.currentTimeMillis())
+
+    /**
+     * Кэш ячеек месяцев (LRU ~12): скролл туда-обратно не пересчитывает
+     * сетку. Ключ включает CalendarCache и today — при изменении данных кэш
+     * «протухает» сам; дополнительно очищается в [refreshToday].
+     */
+    private val monthCellsCache = object :
+        LinkedHashMap<MonthCellsKey, List<DayCell>>(16, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<MonthCellsKey, List<DayCell>>?
+        ): Boolean = size > 12
+    }
+
+    /**
+     * Перечитывает системную дату (выход из фона, возврат на вкладку «Календарь»,
+     * ручная смена даты/пояса), сбрасывает кэш сеток месяцев и заставляет
+     * uiState переэмититься.
+     */
+    fun refreshToday() {
+        val now = LocalDate.now()
+        if (_today.value != now) _today.value = now
+        monthCellsCache.clear()
+        _refreshTick.update { maxOf(System.currentTimeMillis(), it + 1) }
+    }
+
+    private fun scheduleMidnightRefresh() {
+        viewModelScope.launch {
+            while (true) {
+                val nextMidnight = LocalDate.now().plusDays(1)
+                    .atStartOfDay(ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli()
+                val delayMs = (nextMidnight - System.currentTimeMillis())
+                    .coerceAtLeast(MIDNIGHT_MIN_DELAY_MS)
+                delay(delayMs.milliseconds)
+                refreshToday()
+            }
+        }
+    }
+
+    /**
+     * Сверка системной даты раз в 30 секунд: если пользователь вручную поменял
+     * дату/часовой пояс (или таймер полуночи сработал неточно), календарь
+     * переключится на новую дату без ухода с экрана и без ON_RESUME.
+     */
+    private fun watchSystemDate() {
+        viewModelScope.launch {
+            while (true) {
+                delay(DATE_WATCH_INTERVAL_MS.milliseconds)
+                if (LocalDate.now() != _today.value) refreshToday()
+            }
+        }
+    }
 
     private val profileFlow = db.profileDao().getAll().map { it.firstOrNull() }
 
@@ -170,6 +260,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 overlayIdFlow.value = it
             }
         }
+        scheduleMidnightRefresh()
+        watchSystemDate()
     }
 
     private val patternFlow = profileFlow.flatMapLatest { p ->
@@ -295,8 +387,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val uiState: StateFlow<CalendarUiState> = combine(
-        currentMonth, cache, overlayCache
-    ) { month, c, overlay ->
+        currentMonth, cache, overlayCache, today, _refreshTick
+    ) { month, c, overlay, _, _ ->
         buildUiState(month, c, overlay)
     }.stateIn(
         viewModelScope,
@@ -309,6 +401,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun selectToday() {
+        refreshToday()
         currentMonth.value = YearMonth.now()
     }
 
@@ -615,38 +708,27 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /**
-     * Кэш ячеек месяцев (LRU ~12): скролл туда-обратно не пересчитывает
-     * сетку. Ключ включает CalendarCache — при изменении данных кэш
-     * автоматически «протухает» (новый экземпляр кэша).
-     */
-    private val monthCellsCache = object :
-        LinkedHashMap<Triple<CalendarCache, CalendarCache?, YearMonth>, List<DayCell>>(16, 0.75f, true) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<Triple<CalendarCache, CalendarCache?, YearMonth>, List<DayCell>>?
-        ): Boolean = size > 12
-    }
-
     fun buildMonthDaysCached(
         yearMonth: YearMonth,
         c: CalendarCache,
-        overlay: CalendarCache? = null
+        overlay: CalendarCache? = null,
+        today: LocalDate = _today.value
     ): List<DayCell> =
-        monthCellsCache.getOrPut(Triple(c, overlay, yearMonth)) {
-            buildMonthDays(yearMonth, c, overlay)
+        monthCellsCache.getOrPut(MonthCellsKey(c, overlay, yearMonth, today)) {
+            buildMonthDays(yearMonth, c, overlay, today)
         }
 
     /** Строит ячейки сетки для месяца (6 недель x 7 дней, понедельник — первый). */
     fun buildMonthDays(
         yearMonth: YearMonth,
         c: CalendarCache,
-        overlay: CalendarCache? = null
+        overlay: CalendarCache? = null,
+        today: LocalDate = LocalDate.now()
     ): List<DayCell> {
         val firstOfMonth = yearMonth.atDay(1)
         // Смещение первого дня: понедельник = 0
         val leadingBlanks = (firstOfMonth.dayOfWeek.value - 1).mod(7)
         val daysInMonth = yearMonth.lengthOfMonth()
-        val today = LocalDate.now()
 
         val cells = mutableListOf<DayCell>()
         for (i in 0 until leadingBlanks) {

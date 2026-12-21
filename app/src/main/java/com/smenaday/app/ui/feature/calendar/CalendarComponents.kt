@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
@@ -38,8 +39,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
@@ -48,10 +53,12 @@ import com.smenaday.app.core.domain.DateTimeConverters
 import com.smenaday.app.core.domain.EffectiveDay
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.domain.Profile
+import com.smenaday.app.core.model.domain.ShiftType
 import com.smenaday.app.core.util.DurationFormatter
 import com.smenaday.app.ui.theme.ShiftColors
 import com.smenaday.app.ui.util.categoryLabel
 import com.smenaday.app.ui.util.monthTitle
+import java.time.LocalDate
 import java.time.YearMonth
 
 /** Шторка со списком профилей и переключателем «Показывать в календаре». */
@@ -78,7 +85,11 @@ internal fun ProfilesSheet(
                     text = stringResource(R.string.profiles_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(bottom = 8.dp)
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cancel))
@@ -95,26 +106,25 @@ internal fun ProfilesSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = profile.name,
-                            style = MaterialTheme.typography.bodyLarge
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (isMain) {
-                            Text(
-                                text = stringResource(R.string.profile_main),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        // Подпись под именем: основной профиль или назначение переключателя.
+                        // Отдельная колонка (а не текст справа) — иначе при крупном
+                        // системном шрифте имя сжималось почти до нуля
+                        Text(
+                            text = stringResource(
+                                if (isMain) R.string.profile_main else R.string.show_in_calendar
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     if (!isMain) {
                         Switch(
                             checked = overlayProfileId == profile.id,
                             onCheckedChange = { onToggle(profile.id, it) }
-                        )
-                        Text(
-                            text = stringResource(R.string.show_in_calendar),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp)
                         )
                     }
                 }
@@ -137,37 +147,50 @@ internal fun MonthHeader(yearMonth: YearMonth) {
     )
 }
 
-/** Сетка одного месяца: дни недели + ячейки. */
+/** Зазор между ячейками: убирает «тёмные уголки» на стыке скруглённых ячеек. */
+private val CELL_SPACING = 3.dp
+private val CELL_SHAPE = RoundedCornerShape(10.dp)
+
+/** Сетка одного месяца: дни недели + ячейки + легенда типов смен месяца. */
 @Composable
 internal fun MonthGrid(
     yearMonth: YearMonth,
     cache: CalendarCache,
     overlay: CalendarCache?,
-    viewModel: CalendarViewModel
+    viewModel: CalendarViewModel,
+    today: LocalDate = LocalDate.now()
 ) {
-    val cells = remember(cache, overlay, yearMonth) {
-        viewModel.buildMonthDaysCached(yearMonth, cache, overlay)
+    val cells = remember(cache, overlay, yearMonth, today) {
+        viewModel.buildMonthDaysCached(yearMonth, cache, overlay, today)
     }
     val haptic = LocalHapticFeedback.current
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(CELL_SPACING)
+    ) {
         WeekdayHeader()
         cells.chunked(7).forEach { row ->
-            Row(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(CELL_SPACING)
+            ) {
                 row.forEach { cell ->
-                    Box(modifier = Modifier.weight(1f)) {
-                        DayCellView(
-                            cell = cell,
-                            onClick = {
-                                if (cell.inCurrentMonth) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.onDayClick(cell.date)
-                                }
+                    DayCellView(
+                        cell = cell,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (cell.inCurrentMonth) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.onDayClick(cell.date)
                             }
-                        )
-                    }
+                        }
+                    )
                 }
             }
         }
+        MonthLegend(cells = cells, shiftTypes = cache.shiftTypes)
     }
 }
 
@@ -181,69 +204,134 @@ private fun WeekdayHeader() {
                 .getDisplayName(java.time.format.TextStyle.NARROW, locale)
         }
     }
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(CELL_SPACING)
+    ) {
         labels.forEach { label ->
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
+                maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
         }
     }
 }
 
+/** Автоуменьшение шрифта: строка колонки не переносится и не режется на узком экране. */
+private val SHIFT_TITLE_AUTO_SIZE = TextAutoSize.StepBased(
+    minFontSize = 8.sp,
+    maxFontSize = 12.sp,
+    stepSize = 1.sp
+)
+private val SHIFT_META_AUTO_SIZE = TextAutoSize.StepBased(
+    minFontSize = 8.sp,
+    maxFontSize = 11.sp,
+    stepSize = 1.sp
+)
+
+/**
+ * Колонка «Сегодня» / «Далее» максимум в две строки:
+ * 1) «Сегодня — Ночь» / «Далее (22 дек.) — День» — подпись приглушённая, имя смены выделено;
+ * 2) «20:00–8:00 · через 8ч 48м» — только для рабочей смены (нет смены — строки нет).
+ */
 @Composable
 internal fun ShiftInfo(
     label: String,
     shift: EffectiveDay?,
+    shiftTypes: List<ShiftType>,
+    modifier: Modifier = Modifier,
     isRunning: Boolean = false,
     remaining: String? = null
 ) {
-    Column {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = shiftValue(shift, isRunning),
-            style = MaterialTheme.typography.bodyMedium
-        )
-        if (remaining != null) {
+    val isWorking = shift?.isWorking == true
+    val name = shiftName(shift, shiftTypes)
+    val meta = ShiftInfoText.metaLine(
+        time = shiftTimeRange(shift),
+        remaining = remaining,
+        separator = stringResource(R.string.shift_meta_sep)
+    )
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        ShiftTitleLine(label = label, name = name, isWorking = isWorking, isRunning = isRunning)
+        if (meta != null) {
             Text(
-                text = remaining,
+                text = meta,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = SHIFT_META_AUTO_SIZE
             )
         }
     }
 }
 
-/** "День (11:05 - 20:00)", "Идёт" для текущей смены или "нет смены" — без дублирования label. */
+/** Первая строка колонки: «Сегодня — Ночь» / «Сегодня — нет смены». */
 @Composable
-internal fun shiftValue(eff: EffectiveDay?, isRunning: Boolean = false): String =
-    when {
-        eff == null || !eff.isWorking -> stringResource(R.string.no_shift)
-        isRunning -> stringResource(R.string.shift_running)
-        else -> {
-            val start = eff.startTime?.let(DateTimeConverters::formatTime) ?: "--:--"
-            val end = eff.endTime?.let(DateTimeConverters::formatTime) ?: "--:--"
-            "${categoryLabel(eff.category)} ($start - $end)"
-        }
+private fun ShiftTitleLine(label: String, name: String, isWorking: Boolean, isRunning: Boolean) {
+    val parts = ShiftInfoText.titleParts(
+        label = label,
+        name = name,
+        separator = stringResource(R.string.shift_title_sep)
+    )
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val nameColor = when {
+        !isWorking -> MaterialTheme.colorScheme.onSurfaceVariant
+        isRunning -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
     }
+    val nameWeight = if (isWorking) FontWeight.SemiBold else FontWeight.Normal
+    Text(
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(color = labelColor)) { append(parts.label) }
+            append(parts.separator)
+            withStyle(SpanStyle(color = nameColor, fontWeight = nameWeight)) {
+                append(parts.name)
+            }
+        },
+        style = MaterialTheme.typography.labelMedium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = SHIFT_TITLE_AUTO_SIZE
+    )
+}
 
-/** «через 1 д. 6 ч. 56 мин.» / «осталось 3 ч.» до момента [target] (null — не показываем). */
+/** Название смены: пользовательское имя типа смены или категория. */
+@Composable
+private fun shiftName(shift: EffectiveDay?, shiftTypes: List<ShiftType>): String {
+    if (shift == null) return stringResource(R.string.no_shift)
+    val customName = shift.shiftTypeId?.let { id ->
+        shiftTypes.firstOrNull { it.id == id }?.displayName?.takeIf { it.isNotBlank() }
+    }
+    return customName ?: categoryLabel(shift.category)
+}
+
+/** «11:05–20:00» для рабочей смены; null для выходных и дней без смены. */
+@Composable
+private fun shiftTimeRange(shift: EffectiveDay?): String? {
+    if (shift == null || !shift.isWorking) return null
+    val start = shift.startTime?.let(DateTimeConverters::formatTime)
+    val end = shift.endTime?.let(DateTimeConverters::formatTime)
+    return if (start != null && end != null) {
+        stringResource(R.string.time_range_compact, start, end)
+    } else {
+        null
+    }
+}
+
+/** Компактный таймер «через 20ч 48м» / «осталось 3ч 10м» (null — не показываем). */
 @Composable
 internal fun remainingText(target: java.time.LocalDateTime?, now: java.time.LocalDateTime, prefixRes: Int): String? {
     if (target == null) return null
     val minutes = java.time.Duration.between(now, target).toMinutes()
-    return stringResource(prefixRes, DurationFormatter.format(LocalContext.current, minutes))
+    return stringResource(prefixRes, DurationFormatter.formatShort(LocalContext.current, minutes))
 }
 
 @Composable
-private fun DayCellView(cell: DayCell, onClick: () -> Unit) {
+private fun DayCellView(cell: DayCell, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val categoryColor = cell.colorHex?.let { hex ->
         runCatching { Color(hex.toColorInt()) }.getOrNull()
     } ?: cell.effective?.let {
@@ -253,7 +341,7 @@ private fun DayCellView(cell: DayCell, onClick: () -> Unit) {
         !cell.inCurrentMonth -> Color.Transparent
         cell.isToday -> MaterialTheme.colorScheme.primaryContainer
         cell.effective != null && cell.effective.isWorking && categoryColor != null ->
-            categoryColor.copy(alpha = 0.30f)
+            categoryColor.copy(alpha = 0.32f)
         cell.effective?.category == ShiftCategory.OFF ->
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
         cell.effective != null && cell.effective.category != ShiftCategory.DAY ->
@@ -262,7 +350,7 @@ private fun DayCellView(cell: DayCell, onClick: () -> Unit) {
         else -> Color.Transparent
     }
     // Для цветных ячеек смен контраст текста считаем по яркости
-    // итогового фона (важно при динамических цветах в тёмной теме)
+    // итогового фона (важно при динамических цветах и в обеих темах)
     val isColoredShift = cell.inCurrentMonth &&
         cell.effective?.isWorking == true && categoryColor != null
     val cellLuminance = if (isColoredShift) {
@@ -277,16 +365,16 @@ private fun DayCellView(cell: DayCell, onClick: () -> Unit) {
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .height(46.dp)
+            .clip(CELL_SHAPE)
             .background(background)
             .border(
                 width = if (cell.isToday) 1.5.dp else 0.dp,
                 color = if (cell.isToday) MaterialTheme.colorScheme.primary
                 else Color.Transparent,
-                shape = RoundedCornerShape(8.dp)
+                shape = CELL_SHAPE
             )
             .then(
                 if (cell.inCurrentMonth) {
@@ -294,16 +382,16 @@ private fun DayCellView(cell: DayCell, onClick: () -> Unit) {
                         .clickable(onClick = onClick)
                         .testTag("calendar_day_cell")
                 } else Modifier
-            )
-            .padding(2.dp),
+            ),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = cell.dayOfMonth.toString(),
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (cell.isToday) FontWeight.Bold else FontWeight.Normal,
-                color = textColor
+                color = textColor,
+                maxLines = 1
             )
         }
         // Полоска смены профиля-оверлея внизу ячейки

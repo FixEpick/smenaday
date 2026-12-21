@@ -55,8 +55,8 @@
     <string name="extra_shifts_title">Оплата смен сверх оклада</string>
     <string name="custom_pay_label">Своя оплата за этот день</string>
     <string name="custom_pay_sub">Пусто — берётся ставка типа смены</string>
-    <string name="night_hours_hint">Ночные часы (22:00–06:00) входят в общее количество отработанных часов за месяц</string>
-    <string name="overtime_hint">Часы подработок и дополнительных выходов в выходные дни сверх вашего основного графика</string>
+    <string name="night_hours_hint">Ночные часы (22:00–06:00) входят в общее количество отработанных часов. Если у типа смены включено «Считать всю смену ночной» — ночными считаются все часы смены</string>
+    <string name="overtime_hint">Часы подработок сверх вашего основного графика</string>
 
     <!-- Shift type editor -->
     <string name="edit_shift_type">Редактировать тип смены</string>
@@ -72,13 +72,16 @@
     <string name="amount">Сумма</string>
     <string name="alarm_minutes_before">Будильник за, мин</string>
     <string name="no_time">Без времени</string>
+    <string name="clear_time">Очистить время</string>
+    <string name="time_field_value">%1$s: %2$s</string>
 
     <!-- Stats -->
     <string name="net_pay">На руки</string>
-    <string name="gross_pay">Грязными</string>
+    <string name="gross_pay">До вычета</string>
     <string name="tax">НДФЛ</string>
-    <string name="hours">Часов</string>
-    <string name="night_hours">Ночных</string>
+    <string name="hours">Всего часов</string>
+    <string name="hours_value">%1$d ч</string>
+    <string name="night_hours">Ночных часов</string>
     <string name="overtime">Переработка</string>
     <string name="by_shift_type">По типам смен</string>
     <string name="forecast_prefix">Прогноз на</string>
@@ -102,6 +105,10 @@
     <string name="next_prefix">Далее</string>
     <string name="next_prefix_dated">Далее (%1$s)</string>
     <string name="today_prefix">Сегодня</string>
+    <!-- Карточка «Сегодня / Далее»: разделители строк (кавычки сохраняют пробелы) -->
+    <string name="shift_title_sep">" — "</string>
+    <string name="shift_meta_sep">" · "</string>
+    <string name="time_range_compact">%1$s–%2$s</string>
 
     <!-- Weekdays -->
 
@@ -109,6 +116,7 @@
     <string name="day_type">Тип дня</string>
     <string name="current_type">Текущий тип: %1$s</string>
     <string name="time_label">Время: %1$s - %2$s</string>
+    <string name="time_range">%1$s – %2$s</string>
     <string name="by_default">По умолчанию</string>
     <string name="custom_time">Своё время</string>
     <string name="start_btn">Начало: %1$s</string>
@@ -139,6 +147,9 @@
     <string name="cat_study">Учёба</string>
     <string name="cat_maternity">Декрет</string>
     <string name="cat_time_off">Отгул</string>
+
+    <!-- Легенда месяца: «День ×8» -->
+    <string name="legend_entry">%1$s ×%2$d</string>
 
     <!-- Onboarding / cycle builder -->
     <string name="choose_schedule">Выберите график</string>
@@ -319,20 +330,26 @@
     <string name="about_updates_title">Обновления</string>
     <string name="about_updates_sub">Проверить наличие новой версии</string>
     <string name="about_check_updates">Проверить обновления</string>
+    <string name="about_install_update">Установить обновление</string>
     <string name="about_checking">Проверка…</string>
     <string name="about_up_to_date">У вас последняя версия</string>
     <string name="about_privacy">Политика конфиденциальности</string>
-    <string name="about_privacy_sub">Приложение работает полностью офлайн</string>
-    <string name="about_privacy_text">Приложение работает полностью офлайн. Мы не собираем ваши данные, не используем аналитику и не передаем информацию третьим лицам. Сетевое соединение используется только по вашему запросу — для проверки обновлений на GitHub и локальной синхронизации по Wi-Fi.</string>
+    <string name="about_privacy_sub">Работает без интернета и аккаунтов</string>
+    <string name="about_privacy_text">SmenaDay работает без интернета и аккаунтов. График, будильники, заметки и расчёты зарплаты хранятся только на этом устройстве (локальная база данных и настройки приложения).\n\nМы не собираем персональные данные, не используем аналитику, рекламу и трекеры, не передаём информацию третьим лицам.\n\nКогда приложение обращается к сети (только по вашему действию):\n• Проверка и загрузка обновлений — запрос к GitHub (api.github.com). GitHub может видеть ваш IP-адрес и служебные данные запроса.\n• Синхронизация профиля по Wi-Fi — передача данных между устройствами в вашей локальной сети без шифрования. Используйте только в доверенных Wi-Fi сетях.\n• Сканирование QR-кода — выполняется модулем Google Code Scanner (сервисы Google Play) и подпадает под политику Google.\n\nРезервное копирование: приложение создаёт локальные бэкапы в памяти телефона (Настройки → Данные). Автоматическое облачное резервное копирование Android для данных приложения отключено.\n\nРазрешения: будильники и уведомления — для напоминаний о сменах; установка обновлений — для загрузки новой версии; интернет — для проверки обновлений и Wi-Fi-синхронизации.\n\nУдаление данных: удалите приложение или очистите его данные — вся информация будет удалена с устройства.\n\nРедакция от: 21.12.2026. Вопросы и предложения: https://github.com/FixEpick/smenaday/issues</string>
     <string name="got_it">Понятно</string>
     <string name="about_licenses">Лицензии</string>
-    <string name="about_licenses_text">SmenaDay использует AndroidX, Kotlin, Jetpack Compose, Room, WorkManager, Glance, ZXing, NanoHTTPD — все по лицензии Apache 2.0.</string>
+    <string name="about_licenses_text">SmenaDay © 2026, лицензия GNU GPL v3.0. Исходный код: https://github.com/FixEpick/smenaday\n\nСторонние библиотеки:\n• AndroidX, Kotlin, Jetpack Compose, Room, WorkManager, Glance, kotlinx.serialization, ZXing — Apache 2.0\n• NanoHTTPD — BSD 3-Clause\n• Google Code Scanner (play-services-code-scanner) — сервисы Google Play, проприетарная</string>
+    <string name="about_source_code">Исходный код</string>
+    <string name="about_source_code_sub">Открыть репозиторий на GitHub</string>
+    <string name="about_open_source">Открыть исходный код</string>
+    <string name="about_gpl_full">Полный текст GPLv3</string>
+    <string name="about_close">Закрыть</string>
 
     <!-- Updates -->
     <string name="update_available">Доступно обновление %1$s</string>
     <string name="update_check_error">Не удалось проверить обновления: %1$s</string>
-    <string name="update_now">Обновить</string>
     <string name="update_install">Установить</string>
+    <string name="update_downloading">Загрузка…</string>
     <string name="update_progress_status">%1$d%% · %2$s / %3$s · %4$s/с</string>
     <string name="update_download_failed">Не удалось скачать обновление: %1$s</string>
     <string name="update_play_protect_hint">Если появится окно Google Play Защиты, нажмите «Проверить» или «Подробнее → Установить без проверки»</string>
@@ -343,16 +360,21 @@
     <!-- Final UX update: notes / salary / night / exit -->
     <string name="note_yearly_recurring">Повторять каждый год</string>
     <string name="salary_derived_label">Цена от оклада за месяц</string>
+    <string name="rate_salary_derived_price">Цена от оклада за месяц · %1$s</string>
     <string name="derived_pay_preview">Цена в этом месяце: %1$s (%2$s)</string>
     <string name="derived_pay_no_salary">Укажите оклад в разделе «Финансы и оплата»</string>
     <string name="full_night_shift_label">Считать всю смену ночной</string>
     <string name="dynamic_color_hint">Использовать цвета системной темы телефона (Material You)</string>
+    <string name="more_info">Подробнее</string>
     <string name="shift_running">Идёт</string>
     <string name="exit_confirm_message">Вы действительно хотите выйти из приложения?</string>
     <string name="exit_confirm_yes">Да</string>
     <string name="duration_days">%1$d д.</string>
     <string name="duration_hours">%1$d ч.</string>
     <string name="duration_minutes">%1$d мин.</string>
+    <string name="duration_days_short">%1$dд</string>
+    <string name="duration_hours_short">%1$dч</string>
+    <string name="duration_minutes_short">%1$dм</string>
 
     <plurals name="shifts_count">
         <item quantity="one">%1$d смена</item>

@@ -5,6 +5,9 @@ import androidx.core.content.edit
 import com.smenaday.app.core.domain.StatsResult
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Кэш агрегированной статистики месяца для виджетов.
@@ -99,6 +102,23 @@ internal object WidgetCache {
         }
     }
 
-    fun isFresh(cached: CachedStats): Boolean =
-        System.currentTimeMillis() - cached.timestamp < STALE_MS
+    /**
+     * Свежесть кэша: не старше 6 часов И посчитан на сегодняшнюю дату.
+     * Второе условие важно на стыке месяцев: ночью 1-го числа кэш ещё
+     * «молодой», но содержит статистику прошлого месяца.
+     */
+    fun isFresh(cached: CachedStats, today: LocalDate = LocalDate.now()): Boolean =
+        isFreshAt(cached.timestamp, today, System.currentTimeMillis(), ZoneId.systemDefault())
+
+    /** Чистая проверка свежести — вынесена для unit-тестов. */
+    internal fun isFreshAt(
+        timestamp: Long,
+        today: LocalDate,
+        nowMillis: Long,
+        zone: ZoneId
+    ): Boolean {
+        if (timestamp <= 0L) return false
+        val cachedDate = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
+        return nowMillis - timestamp < STALE_MS && cachedDate == today
+    }
 }

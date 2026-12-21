@@ -1,6 +1,5 @@
 package com.smenaday.app.ui.feature.settings
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
@@ -14,7 +13,8 @@ import com.smenaday.app.R
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
-import java.util.Locale
+import com.smenaday.app.ui.theme.successColor
+import com.smenaday.app.ui.util.formatMoney
 
 /** Категории, участвующие в расчёте оклада: только День и Ночь. */
 internal val SALARY_CATEGORIES = setOf(ShiftCategory.DAY, ShiftCategory.NIGHT)
@@ -28,27 +28,41 @@ internal fun salarySortedTypes(types: List<ShiftTypeEntity>): List<ShiftTypeEnti
             }
         )
 
-/** «Часовая · 500 ₽/ч», «Фикс за смену · 4 000 ₽/смена», «Оклад», «Нет». */
+/**
+ * Подпись оплаты для строки смены. Единственный источник истины — [ShiftTypeEntity]:
+ *  - isSalaryDerived → «Цена от оклада за месяц» (или рассчитанная цена, если оклад задан);
+ *  - HOURLY → «Часовая · 500 ₽/ч»;
+ *  - FIXED_PER_SHIFT → «Фикс за смену · 4 000 ₽/смена»;
+ *  - SALARY → «Оклад»;
+ *  - NONE → «Без оплаты».
+ */
 @Composable
-internal fun rateText(type: ShiftTypeEntity, currency: String): String {
-    val amount = type.payAmount
-    val money = amount?.let { formatMoney(it, currency) } ?: return stringResource(R.string.no_pay)
-    return when (type.payMethod) {
-        PayMethod.HOURLY -> stringResource(R.string.pay_hourly) + " · " +
-            stringResource(R.string.rate_per_hour, money)
-        PayMethod.FIXED_PER_SHIFT -> stringResource(R.string.pay_fixed) + " · " +
-            stringResource(R.string.rate_per_shift, money)
-        PayMethod.SALARY -> stringResource(R.string.pay_salary)
-        PayMethod.NONE -> stringResource(R.string.pay_none)
+internal fun rateText(
+    type: ShiftTypeEntity,
+    currency: String,
+    derivedPrice: DerivedSalaryPrice? = null
+): String {
+    if (type.isSalaryDerived) {
+        return if (derivedPrice != null) {
+            stringResource(
+                R.string.rate_salary_derived_price,
+                formatMoney(derivedPrice.costPerShift, derivedPrice.currency)
+            )
+        } else {
+            stringResource(R.string.salary_derived_label)
+        }
     }
-}
-
-@Composable
-internal fun payMethodLabel(method: PayMethod): String = when (method) {
-    PayMethod.HOURLY -> stringResource(R.string.pay_hourly)
-    PayMethod.SALARY -> stringResource(R.string.pay_salary)
-    PayMethod.FIXED_PER_SHIFT -> stringResource(R.string.pay_fixed)
-    PayMethod.NONE -> stringResource(R.string.pay_none)
+    val money = type.payAmount?.let { formatMoney(it, currency) }
+    return when (type.payMethod) {
+        PayMethod.HOURLY -> money
+            ?.let { stringResource(R.string.pay_hourly) + " · " + stringResource(R.string.rate_per_hour, it) }
+            ?: stringResource(R.string.no_pay)
+        PayMethod.FIXED_PER_SHIFT -> money
+            ?.let { stringResource(R.string.pay_fixed) + " · " + stringResource(R.string.rate_per_shift, it) }
+            ?: stringResource(R.string.no_pay)
+        PayMethod.SALARY -> stringResource(R.string.pay_salary)
+        PayMethod.NONE -> stringResource(R.string.no_pay)
+    }
 }
 
 internal fun parseColorSafe(hex: String): Color =
@@ -56,23 +70,10 @@ internal fun parseColorSafe(hex: String): Color =
         Color.Gray
     }
 
-/** Компактный формат денег: «4 000 ₽». */
-@Composable
-internal fun formatMoney(value: Double, currency: String): String {
-    val rounded = kotlin.math.round(value).toLong()
-    val formatted = String.format(Locale("ru"), "%,d", rounded)
-        .replace(',', ' ')
-    return "$formatted $currency"
-}
-
 /** Галочка применения: серая — есть неприменённые правки, зелёная — значение принято. */
 @Composable
 internal fun ApplyCheckIcon(dirty: Boolean, onApply: () -> Unit) {
-    val appliedGreen = if (isSystemInDarkTheme()) {
-        Color(0xFF81C784)
-    } else {
-        Color(0xFF2E7D32)
-    }
+    val appliedGreen = successColor()
     IconButton(onClick = onApply) {
         Icon(
             Icons.Default.Check,

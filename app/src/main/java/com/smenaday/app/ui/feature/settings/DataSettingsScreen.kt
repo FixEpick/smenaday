@@ -2,14 +2,9 @@ package com.smenaday.app.ui.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.smenaday.app.R
 import com.smenaday.app.core.backup.BackupSettings
@@ -35,7 +30,7 @@ fun DataContent(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Резервные копии
-        DataSection(stringResource(R.string.section_backups)) {
+        SettingsSection(stringResource(R.string.section_backups)) {
             SettingSwitchRow(
                 title = stringResource(R.string.auto_backup_weekly),
                 subtitle = stringResource(R.string.auto_backup_weekly_sub),
@@ -63,7 +58,7 @@ fun DataContent(
         }
 
         // Перенос и синхронизация
-        DataSection(stringResource(R.string.section_transfer)) {
+        SettingsSection(stringResource(R.string.section_transfer)) {
             SettingClickableRow(
                 title = stringResource(R.string.export_profile),
                 subtitle = stringResource(R.string.export_profile_sub),
@@ -97,28 +92,13 @@ fun DataContent(
         }
 
         // Экспорт
-        DataSection(stringResource(R.string.section_export)) {
+        SettingsSection(stringResource(R.string.section_export)) {
             SettingClickableRow(
                 title = stringResource(R.string.export_ics),
                 subtitle = stringResource(R.string.export_ics_sub),
                 value = "",
                 onClick = onIcsExportClick
             )
-        }
-    }
-}
-
-@Composable
-private fun DataSection(title: String, content: @Composable () -> Unit) {
-    Column {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(bottom = 2.dp)
-        )
-        androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(2.dp)) { content() }
         }
     }
 }

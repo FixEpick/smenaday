@@ -56,8 +56,8 @@
     <string name="extra_shifts_title">Pay for shifts above salary</string>
     <string name="custom_pay_label">Custom pay for this day</string>
     <string name="custom_pay_sub">Empty — shift type rate is used</string>
-    <string name="night_hours_hint">Night hours (22:00–06:00) are included in the total worked hours for the month</string>
-    <string name="overtime_hint">Hours of part-time jobs and extra shifts on days off beyond your main schedule</string>
+    <string name="night_hours_hint">Night hours (22:00–06:00) are included in the total worked hours. If the shift type has "Count the whole shift as night" enabled, all hours of the shift count as night</string>
+    <string name="overtime_hint">Hours of part-time shifts on top of your main schedule</string>
 
     <!-- Shift type editor -->
     <string name="edit_shift_type">Edit shift type</string>
@@ -73,13 +73,16 @@
     <string name="amount">Amount</string>
     <string name="alarm_minutes_before">Alarm before, min</string>
     <string name="no_time">No time</string>
+    <string name="clear_time">Clear time</string>
+    <string name="time_field_value">%1$s: %2$s</string>
 
     <!-- Stats -->
     <string name="net_pay">Take-home</string>
     <string name="gross_pay">Gross</string>
     <string name="tax">Tax</string>
-    <string name="hours">Hours</string>
-    <string name="night_hours">Night</string>
+    <string name="hours">Total hours</string>
+    <string name="hours_value">%1$d h</string>
+    <string name="night_hours">Night hours</string>
     <string name="overtime">Overtime</string>
     <string name="by_shift_type">By shift type</string>
     <string name="forecast_prefix">Forecast for</string>
@@ -103,6 +106,10 @@
     <string name="next_prefix">Next</string>
     <string name="next_prefix_dated">Next (%1$s)</string>
     <string name="today_prefix">Today</string>
+    <!-- Today / Next card: line separators (quotes keep the spaces) -->
+    <string name="shift_title_sep">" — "</string>
+    <string name="shift_meta_sep">" · "</string>
+    <string name="time_range_compact">%1$s–%2$s</string>
 
     <!-- Weekdays -->
 
@@ -110,6 +117,7 @@
     <string name="day_type">Day type</string>
     <string name="current_type">Current type: %1$s</string>
     <string name="time_label">Time: %1$s - %2$s</string>
+    <string name="time_range">%1$s – %2$s</string>
     <string name="by_default">Default</string>
     <string name="custom_time">Custom time</string>
     <string name="start_btn">Start: %1$s</string>
@@ -140,6 +148,9 @@
     <string name="cat_study">Study</string>
     <string name="cat_maternity">Maternity</string>
     <string name="cat_time_off">Time off</string>
+
+    <!-- Month legend: "Day ×8" -->
+    <string name="legend_entry">%1$s ×%2$d</string>
 
     <!-- Onboarding / cycle builder -->
     <string name="choose_schedule">Choose a schedule</string>
@@ -320,20 +331,26 @@
     <string name="about_updates_title">Updates</string>
     <string name="about_updates_sub">Check for a new version</string>
     <string name="about_check_updates">Check for updates</string>
+    <string name="about_install_update">Install update</string>
     <string name="about_checking">Checking…</string>
     <string name="about_up_to_date">You have the latest version</string>
     <string name="about_privacy">Privacy policy</string>
-    <string name="about_privacy_sub">The app works fully offline</string>
-    <string name="about_privacy_text">The app works completely offline. We do not collect your data, use analytics, or share information with third parties. A network connection is used only upon your request — to check for updates on GitHub and for local Wi-Fi sync.</string>
+    <string name="about_privacy_sub">Works without the internet or accounts</string>
+    <string name="about_privacy_text">SmenaDay works without the internet or accounts. Your schedule, alarms, notes and salary calculations are stored only on this device (local database and app settings).\n\nWe do not collect personal data, do not use analytics, ads or trackers, and do not share information with third parties.\n\nWhen the app accesses the network (only when you choose to):\n• Update check and download — a request to GitHub (api.github.com). GitHub may see your IP address and request metadata.\n• Wi-Fi profile sync — data transfer between devices on your local network without encryption. Use it only on trusted Wi-Fi networks.\n• QR code scanning — performed by the Google Code Scanner module (Google Play services) and covered by Google\'s policy.\n\nBackups: the app creates local backups on your phone (Settings → Data). Android automatic cloud backup for app data is disabled.\n\nPermissions: alarms and notifications — for shift reminders; installing updates — to download a new version; internet — for update checks and Wi-Fi sync.\n\nDeleting data: uninstall the app or clear its data — all information will be removed from the device.\n\nLast updated: 21.12.2026. Questions and suggestions: https://github.com/FixEpick/smenaday/issues</string>
     <string name="got_it">Got it</string>
     <string name="about_licenses">Licenses</string>
-    <string name="about_licenses_text">SmenaDay uses AndroidX, Kotlin, Jetpack Compose, Room, WorkManager, Glance, ZXing, NanoHTTPD — all under the Apache 2.0 license.</string>
+    <string name="about_licenses_text">SmenaDay © 2026, licensed under GNU GPL v3.0. Source code: https://github.com/FixEpick/smenaday\n\nThird-party libraries:\n• AndroidX, Kotlin, Jetpack Compose, Room, WorkManager, Glance, kotlinx.serialization, ZXing — Apache 2.0\n• NanoHTTPD — BSD 3-Clause\n• Google Code Scanner (play-services-code-scanner) — Google Play services, proprietary</string>
+    <string name="about_source_code">Source code</string>
+    <string name="about_source_code_sub">Open the repository on GitHub</string>
+    <string name="about_open_source">Open source code</string>
+    <string name="about_gpl_full">Full GPLv3 text</string>
+    <string name="about_close">Close</string>
 
     <!-- Updates -->
     <string name="update_available">Update %1$s available</string>
     <string name="update_check_error">Couldn\'t check for updates: %1$s</string>
-    <string name="update_now">Update</string>
     <string name="update_install">Install</string>
+    <string name="update_downloading">Downloading…</string>
     <string name="update_progress_status">%1$d%% · %2$s / %3$s · %4$s/s</string>
     <string name="update_download_failed">Couldn\'t download update: %1$s</string>
     <string name="update_play_protect_hint">If a Google Play Protect dialog appears, tap "Check" or "More details → Install anyway"</string>
@@ -344,16 +361,21 @@
     <!-- Final UX update: notes / salary / night / exit -->
     <string name="note_yearly_recurring">Repeat every year</string>
     <string name="salary_derived_label">Price from monthly salary</string>
+    <string name="rate_salary_derived_price">Price from monthly salary · %1$s</string>
     <string name="derived_pay_preview">Price this month: %1$s (%2$s)</string>
     <string name="derived_pay_no_salary">Set the monthly salary in Pay &amp; finance</string>
     <string name="full_night_shift_label">Count the whole shift as night</string>
     <string name="dynamic_color_hint">Use your phone\'s system theme colors (Material You)</string>
+    <string name="more_info">More info</string>
     <string name="shift_running">Ongoing</string>
     <string name="exit_confirm_message">Do you really want to exit the app?</string>
     <string name="exit_confirm_yes">Yes</string>
     <string name="duration_days">%1$dd</string>
     <string name="duration_hours">%1$dh</string>
     <string name="duration_minutes">%1$dm</string>
+    <string name="duration_days_short">%1$dd</string>
+    <string name="duration_hours_short">%1$dh</string>
+    <string name="duration_minutes_short">%1$dm</string>
 
     <plurals name="shifts_count">
         <item quantity="one">%1$d shift</item>

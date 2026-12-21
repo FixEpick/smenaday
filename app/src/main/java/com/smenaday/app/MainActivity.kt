@@ -8,9 +8,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +31,7 @@ import com.smenaday.app.ui.navigation.MainScreen
 import com.smenaday.app.core.updater.UpdateChecker
 import com.smenaday.app.widget.WidgetScheduler
 import com.smenaday.app.ui.theme.SmenadayTheme
+import com.smenaday.app.ui.util.clearFocusOnTap
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -92,6 +96,7 @@ class MainActivity : ComponentActivity() {
             ReminderScheduler.scheduleAll(this@MainActivity)
             WidgetScheduler.ensurePeriodic(this@MainActivity)
             WidgetScheduler.scheduleNow(this@MainActivity)
+            WidgetScheduler.scheduleDailyRefresh(this@MainActivity)
             UpdateChecker.check(this@MainActivity)
         }
         setContent {
@@ -113,10 +118,19 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightNavigationBars = !darkTheme
                     }
                 }
-                MainScreen(
-                    openDate = pendingOpenDate,
-                    shortcutTarget = pendingShortcut
-                )
+                // Глобальное скрытие клавиатуры: тап вне поля ввода по всему
+                // приложению снимает фокус. Диалоги и шторки живут в отдельных
+                // окнах — там обработчик вешается локально (Modifier.clearFocusOnTap).
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clearFocusOnTap()
+                ) {
+                    MainScreen(
+                        openDate = pendingOpenDate,
+                        shortcutTarget = pendingShortcut
+                    )
+                }
             }
         }
     }

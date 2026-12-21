@@ -19,6 +19,7 @@ class WidgetUpdateWorker(
             WidgetDataLoader.refreshStatsCache(appContext)
             updateAllWidgets(appContext)
             WidgetScheduler.scheduleNearShiftTick(appContext)
+            WidgetScheduler.scheduleDailyRefresh(appContext)
             Result.success()
         } catch (t: Throwable) {
             android.util.Log.e("WidgetUpdateWorker", "doWork failed", t)

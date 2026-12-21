@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import java.time.LocalDate
 import com.smenaday.app.R
 import com.smenaday.app.ui.feature.calendar.CalendarScreen
@@ -85,6 +86,11 @@ fun MainScreen(
         if (!pendingFinance) {
             selectedTab = TAB_CALENDAR
         }
+    }
+
+    // Переход на вкладку «Календарь»: дата могла смениться, пока экран не был виден
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == TAB_CALENDAR) viewModel.refreshToday()
     }
 
     // Ярлыки приложения: переключаем вкладку по SHORTCUT_TARGET (calendar/stats/settings).
@@ -187,7 +193,7 @@ private fun MainBottomBar(selectedTab: Int, onSelectTab: (Int) -> Unit) {
         BottomBarItem(
             tab = TAB_STATS,
             selectedTab = selectedTab,
-            icon = Icons.Default.List,
+            icon = Icons.AutoMirrored.Filled.List,
             labelRes = R.string.tab_stats,
             tag = "tab_stats_button",
             onSelectTab = onSelectTab
@@ -217,7 +223,14 @@ private fun androidx.compose.foundation.layout.RowScope.BottomBarItem(
         selected = selectedTab == tab,
         onClick = { onSelectTab(tab) },
         icon = { Icon(icon, contentDescription = label) },
-        label = { Text(label) },
+        label = {
+            Text(
+                text = label,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
         modifier = Modifier.testTag(tag)
     )
 }

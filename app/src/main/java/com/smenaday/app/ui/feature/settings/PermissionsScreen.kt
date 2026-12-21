@@ -8,10 +8,11 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.net.toUri
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -29,9 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
@@ -42,6 +41,7 @@ import com.smenaday.app.R
 import com.smenaday.app.core.alarm.AlarmScheduler
 import com.smenaday.app.core.alarm.NotificationHelper
 import com.smenaday.app.core.updater.UpdateChecker
+import com.smenaday.app.ui.theme.successColor
 import android.Manifest
 
 /** Экран «Разрешения»: все 4 системных разрешения с логикой ON_RESUME. */
@@ -74,7 +74,7 @@ fun PermissionsStatusIcon() {
     Icon(
         imageVector = if (allGranted) Icons.Default.Check else Icons.Default.Close,
         contentDescription = null,
-        tint = if (allGranted) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error
+        tint = if (allGranted) successColor() else MaterialTheme.colorScheme.error
     )
 }
 
@@ -123,7 +123,7 @@ private fun PermissionsCard() {
     ) { granted -> notifGranted = granted }
 
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(8.dp)) {
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
             PermissionRow(
                 title = stringResource(R.string.perm_exact_alarms),
                 subtitle = stringResource(R.string.perm_exact_alarms_sub),
@@ -268,37 +268,38 @@ private fun PermissionRow(
     allowLabel: String? = null,
     tonalAction: Boolean = false
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        if (subtitle != null) {
             Text(
-                text = if (granted) grantedLabel ?: stringResource(R.string.perm_granted)
-                else stringResource(R.string.perm_not_granted),
+                subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (granted) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.error
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        Text(
+            text = if (granted) grantedLabel ?: stringResource(R.string.perm_granted)
+            else stringResource(R.string.perm_not_granted),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (granted) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.error
+        )
+        // Кнопка под текстом, а не справа: длинная подпись («Отключить оптимизацию»)
+        // при крупном системном шрифте выдавливала текст до нулевой ширины
         if (!granted) {
+            Spacer(Modifier.height(6.dp))
             if (tonalAction) {
                 FilledTonalButton(onClick = onAllow) {
-                    Text(allowLabel ?: stringResource(R.string.perm_allow))
+                    Text(allowLabel ?: stringResource(R.string.perm_allow), maxLines = 2)
                 }
             } else {
                 TextButton(onClick = onAllow) {
-                    Text(allowLabel ?: stringResource(R.string.perm_allow))
+                    Text(allowLabel ?: stringResource(R.string.perm_allow), maxLines = 2)
                 }
             }
         }

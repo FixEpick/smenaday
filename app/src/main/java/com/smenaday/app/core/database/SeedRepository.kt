@@ -81,12 +81,13 @@ class SeedRepository(private val db: AppDatabase) {
             val payAmount: Double?,
             val nightBonusType: NightBonusType = NightBonusType.NONE,
             val nightBonusValue: Double? = null,
-            val isPaid: Boolean = false
+            val isPaid: Boolean = false,
+            val isFullNightShift: Boolean = false
         )
         val seeds = listOf(
             Seed(ShiftCategory.DAY, "#2196F3", "08:00", "20:00", PayMethod.HOURLY, 500.0),
             Seed(ShiftCategory.NIGHT, "#9C27B0", "20:00", "08:00", PayMethod.HOURLY, 600.0,
-                NightBonusType.PERCENT, 20.0),
+                NightBonusType.PERCENT, 20.0, isFullNightShift = true),
             Seed(ShiftCategory.PART_TIME, "#00BCD4", "10:00", "14:00", PayMethod.HOURLY, 300.0),
             Seed(ShiftCategory.OFF, "#9E9E9E", null, null, PayMethod.NONE, null, isPaid = true),
             Seed(ShiftCategory.VACATION, "#4CAF50", null, null, PayMethod.NONE, null, isPaid = true),
@@ -111,7 +112,8 @@ class SeedRepository(private val db: AppDatabase) {
                     nightBonusValue = s.nightBonusValue,
                     alarmMinutesBefore = 60,
                     isPaid = s.isPaid,
-                    paidFixedPerDay = false
+                    paidFixedPerDay = false,
+                    isFullNightShift = s.isFullNightShift
                 )
             )
         }

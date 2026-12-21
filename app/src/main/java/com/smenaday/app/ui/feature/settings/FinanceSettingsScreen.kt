@@ -2,19 +2,16 @@ package com.smenaday.app.ui.feature.settings
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -28,17 +25,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.smenaday.app.R
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.model.PayMode
 import com.smenaday.app.ui.util.categoryLabel
+import com.smenaday.app.ui.util.clearFocusOnTap
 
 /**
  * Экран «Финансы и оплата»: валюта/НДФЛ, режим расчёта (ставки смен
@@ -54,13 +50,6 @@ fun FinanceContent(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val strSavedToast = stringResource(R.string.saved_toast)
-
-    // Зелёная галочка подтверждения (учитывает тёмную тему)
-    val checkGreen = if (isSystemInDarkTheme()) {
-        Color(0xFF81C784)
-    } else {
-        Color(0xFF2E7D32)
-    }
 
     // Локальное состояние редактирования
     var currencyText by remember(state.currencySymbol) { mutableStateOf(state.currencySymbol) }
@@ -88,24 +77,20 @@ fun FinanceContent(
 
     fun updateType(updated: ShiftTypeEntity) {
         types = types.map { if (it.id == updated.id) updated else it }
+        // Единственный источник истины — тип смены: сразу пишем в БД,
+        // чтобы изменение было видно в «Типах смен» и в статистике
+        viewModel.updateShiftType(updated)
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .pointerInput(Unit) {
-                detectTapGestures { focusManager.clearFocus() }
-            },
+            .clearFocusOnTap(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Блок 1: валюта и налоги
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    stringResource(R.string.section_currency_tax),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+        SettingsSection(stringResource(R.string.section_currency_tax)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 CurrencyTaxEditor(
                     currency = currencyText,
                     taxPercent = taxText,
@@ -116,51 +101,40 @@ fun FinanceContent(
         }
 
         // Блок 2: режим расчёта оплаты
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    stringResource(R.string.pay_mode_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+        SettingsSection(stringResource(R.string.pay_mode_title)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     SegmentedButton(
                         selected = payMode == PayMode.BY_SHIFT,
                         onClick = { payMode = PayMode.BY_SHIFT },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        icon = {
-                            if (payMode == PayMode.BY_SHIFT) {
-                                Icon(
-                                    Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = checkGreen,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
+                        icon = {},
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                     ) {
-                        Text(stringResource(R.string.pay_mode_by_shift))
+                        Text(
+                            stringResource(R.string.pay_mode_by_shift),
+                            style = MaterialTheme.typography.labelLarge,
+                            // При крупном системном шрифте подпись переносится,
+                            // а не обрезается в узкой половине переключателя
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     SegmentedButton(
                         selected = payMode == PayMode.MONTHLY_FIXED,
                         onClick = { payMode = PayMode.MONTHLY_FIXED },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        icon = {
-                            if (payMode == PayMode.MONTHLY_FIXED) {
-                                Icon(
-                                    Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = checkGreen,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
+                        icon = {},
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                     ) {
-                        Text(stringResource(R.string.pay_mode_monthly))
+                        Text(
+                            stringResource(R.string.pay_mode_monthly),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -168,11 +142,13 @@ fun FinanceContent(
                     PayMode.BY_SHIFT -> ShiftRatesList(
                         shiftTypes = types,
                         currency = currencyText.ifBlank { "₽" },
+                        derivedPrice = state.derivedSalaryPrice,
                         onUpdate = ::updateType
                     )
                     PayMode.MONTHLY_FIXED -> MonthlySalaryEditor(
                         shiftTypes = types,
                         currency = currencyText.ifBlank { "₽" },
+                        derivedPrice = state.derivedSalaryPrice,
                         salaryText = salaryText,
                         selectedIds = effectiveIds,
                         onSalaryChange = { salaryText = it },
@@ -191,6 +167,8 @@ fun FinanceContent(
         // Кнопка «Сохранить»
         Button(
             onClick = {
+                // Сначала прячем клавиатуру: после сохранения фокус не нужен
+                focusManager.clearFocus()
                 val changedTypes = types.filter { local ->
                     state.shiftTypes.firstOrNull { it.id == local.id } != local
                 }
@@ -224,11 +202,12 @@ fun FinanceContent(
 private fun ShiftRatesList(
     shiftTypes: List<ShiftTypeEntity>,
     currency: String,
+    derivedPrice: DerivedSalaryPrice?,
     onUpdate: (ShiftTypeEntity) -> Unit
 ) {
     var editing by remember { mutableStateOf<ShiftTypeEntity?>(null) }
 
-    Column(modifier = Modifier.padding(top = 8.dp)) {
+    Column(modifier = Modifier.padding(top = 12.dp)) {
         Text(
             stringResource(R.string.shift_rates_title),
             style = MaterialTheme.typography.labelMedium,
@@ -246,7 +225,7 @@ private fun ShiftRatesList(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(name, style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        rateText(type, currency),
+                        rateText(type, currency, derivedPrice),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -255,15 +234,17 @@ private fun ShiftRatesList(
                     Icons.Outlined.Edit,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
     }
 
+    // Тот же редактор типа смены, что и в «Типах смен»
     editing?.let { type ->
-        PayRateDialog(
+        EditShiftTypeDialog(
             type = type,
+            derivedPrice = derivedPrice,
             onDismiss = { editing = null },
             onSave = {
                 onUpdate(it)

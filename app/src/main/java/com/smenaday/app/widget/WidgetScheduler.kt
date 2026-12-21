@@ -25,9 +25,14 @@ object WidgetScheduler {
     private const val PERIODIC_WORK = "smenaday_widget_periodic"
     private const val NOW_WORK = "smenaday_widget_now"
     internal const val TICK_ACTION = "com.smenaday.app.action.WIDGET_TICK"
+    internal const val DAILY_ACTION = "com.smenaday.app.action.WIDGET_DAILY"
     private const val TICK_REQUEST_CODE = 42
+    private const val DAILY_REQUEST_CODE = 43
     private const val NEAR_WINDOW_MINUTES = 30L
     private const val TICK_INTERVAL_MINUTES = 10L
+
+    /** Небольшая задержка после полуночи: гарантирует, что LocalDate уже новая. */
+    private const val MIDNIGHT_OFFSET_SECONDS = 5L
 
     /** Периодическое обновление каждые 30 минут (вызывать при старте приложения/буте). */
     fun ensurePeriodic(context: Context) {
@@ -88,6 +93,43 @@ object WidgetScheduler {
             android.util.Log.e("WidgetScheduler", "setAndAllowWhileIdle failed", it)
         }
     }
+
+    /**
+     * Ежедневное обновление виджета сразу после полуночи: WorkManager
+     * в Doze может не запуститься ночью, а «сегодня» должно смениться.
+     * Inexact alarm — точность до нескольких минут здесь допустима.
+     */
+    fun scheduleDailyRefresh(context: Context) {
+        val appContext = context.applicationContext
+        val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return
+        val triggerAtMs = nextMidnightMillis(
+            LocalDateTime.now(), ZoneId.systemDefault()
+        )
+        runCatching {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMs,
+                dailyPendingIntent(appContext)
+            )
+        }.onFailure {
+            android.util.Log.e("WidgetScheduler", "scheduleDailyRefresh failed", it)
+        }
+    }
+
+    /** Ближайшая полночь (плюс [MIDNIGHT_OFFSET_SECONDS]) строго после [now]. */
+    internal fun nextMidnightMillis(now: LocalDateTime, zone: ZoneId): Long =
+        now.toLocalDate().plusDays(1).atStartOfDay(zone)
+            .plusSeconds(MIDNIGHT_OFFSET_SECONDS)
+            .toInstant().toEpochMilli()
+
+    internal fun dailyPendingIntent(context: Context): PendingIntent =
+        PendingIntent.getBroadcast(
+            context.applicationContext,
+            DAILY_REQUEST_CODE,
+            Intent(context.applicationContext, WidgetAlarmReceiver::class.java)
+                .setAction(DAILY_ACTION),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
     internal fun tickPendingIntent(context: Context): PendingIntent =
         PendingIntent.getBroadcast(

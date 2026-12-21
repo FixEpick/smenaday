@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -68,6 +70,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.smenaday.app.R
@@ -181,6 +184,10 @@ fun OnboardingScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(obBackgroundBrush())
+            // Контент под системными барами не должен перекрывать их:
+            // иначе «Пропустить»/«Назад» наезжают на статус-бар
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
         // Верхняя панель: «Назад» (слайды 2–6) и «Пропустить» (слайды 1–2)
         Box(
@@ -455,7 +462,8 @@ private fun NameSlide(
                                 AppLanguage.RU -> stringResource(R.string.lang_ru)
                                 AppLanguage.EN -> stringResource(R.string.lang_en)
                             },
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -482,7 +490,8 @@ private fun NameSlide(
                                 ThemeMode.LIGHT -> stringResource(R.string.theme_light)
                                 ThemeMode.DARK -> stringResource(R.string.theme_dark)
                             },
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -576,7 +585,8 @@ private fun PresetCard(
                 text = cycleSummary(preset.cycle),
                 style = MaterialTheme.typography.bodySmall,
                 color = obCardSubColor(selected),
-                maxLines = 2
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

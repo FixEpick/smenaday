@@ -19,9 +19,14 @@ fun monthTitle(month: YearMonth, locale: Locale): String {
     return "$name ${month.year}"
 }
 
-/** Название месяца в родительном/локальном падеже для фраз вида "на январь" / "for January". */
+/** Название месяца для фраз вида "на январь" / "for January". */
 fun monthNameOblique(month: Month, locale: Locale): String =
-    month.getDisplayName(TextStyle.FULL, locale)
+    if (locale.language == "ru") {
+        // В русском нужен винительный падеж («на январь»), а FULL даёт родительный
+        monthNameRu(month).lowercase(locale)
+    } else {
+        month.getDisplayName(TextStyle.FULL, locale)
+    }
 
 private fun monthNameRu(month: Month): String = when (month) {
     Month.JANUARY -> "Январь"

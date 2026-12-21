@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,9 +34,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -43,14 +46,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.smenaday.app.R
-import com.smenaday.app.core.domain.DateTimeConverters
 import com.smenaday.app.core.export.PdfSharer
 import com.smenaday.app.ui.feature.calendar.components.DayBottomSheet
 import com.smenaday.app.ui.util.monthTitle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
+import kotlin.time.Duration.Companion.milliseconds
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
@@ -63,6 +73,12 @@ private const val CURRENT_INDEX = MONTHS_PAST
 /** Индекс sticky-заголовка текущего месяца (пара «заголовок + сетка» на месяц). */
 private const val CURRENT_HEADER_INDEX = CURRENT_INDEX * 2
 
+/** Период обновления «сейчас» в карточке смен (таймеры «через …»). */
+private const val NOW_TICK_MS = 30_000L
+
+/** Зазор между колонками «Сегодня / Далее»: на узких экранах колонки должны помещаться. */
+private val CARD_COLUMN_GAP = 8.dp
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
@@ -73,6 +89,7 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
     val overlayProfileId by viewModel.overlayProfileId.collectAsState()
     val sheetState by viewModel.daySheetState.collectAsState()
     val openDateRequest by viewModel.openDateRequest.collectAsState()
+    val today by viewModel.today.collectAsState()
     var showProfilesSheet by remember { mutableStateOf(false) }
 
     // Метка «Далее» с датой смены: «Далее (6 дек)»
@@ -84,7 +101,17 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
         )
     } ?: stringResource(R.string.next_prefix)
 
-    val baseMonth = remember { YearMonth.now() }
+    // Возврат из фона: системная дата могла измениться (полночь, ручная смена даты/пояса)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshToday()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val baseMonth = remember(today) { YearMonth.now() }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -186,13 +213,32 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                 } ?: "",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                // Крупный системный шрифт: заголовок месяца ужимается,
+                // а не обрезается, чтобы не отбирать место у кнопок панели
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = 12.sp,
+                    maxFontSize = 22.sp,
+                    stepSize = 1.sp
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 4.dp)
             )
-            TextButton(onClick = {
-                viewModel.selectToday()
-                coroutineScope.launch { listState.animateScrollToItem(CURRENT_HEADER_INDEX) }
-            }) {
-                Text(stringResource(R.string.today))
+            TextButton(
+                onClick = {
+                    viewModel.selectToday()
+                    coroutineScope.launch { listState.animateScrollToItem(CURRENT_HEADER_INDEX) }
+                },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.today),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             // PDF: «Поделиться» (мессенджеры) или «Сохранить в файл»
             Box {
@@ -253,15 +299,23 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
-                        val startDate = cache?.let {
-                            DateTimeConverters.utcMillisToLocalDate(it.pattern.startDateUtc)
-                        }
-                        viewModel.onDayClick(startDate ?: LocalDate.now())
+                        // Шторка текущего дня, а не даты старта графика
+                        viewModel.onDayClick(today)
                     }
                     .testTag("today_shift_card")
-                    .padding(16.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                val now = java.time.LocalDateTime.now()
+                // Ключ — дата: при смене дня таймеры пересчитываются заново,
+                // в течение дня «сейчас» обновляется раз в 30 секунд
+                val now by produceState(
+                    initialValue = LocalDateTime.now(),
+                    key1 = today
+                ) {
+                    while (true) {
+                        value = LocalDateTime.now()
+                        delay(NOW_TICK_MS.milliseconds)
+                    }
+                }
                 val todayStart = uiState.currentShift?.startDateTime()
                 val todayRemaining = if (uiState.currentShiftRunning) {
                     remainingText(
@@ -275,42 +329,57 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                 val nextRemaining = remainingText(
                     uiState.nextShift?.startDateTime(), now, R.string.widget_in
                 )
+                val shiftTypes = cache?.shiftTypes.orEmpty()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(CARD_COLUMN_GAP)
                 ) {
                     ShiftInfo(
                         label = stringResource(R.string.today_prefix),
                         shift = uiState.currentShift,
+                        shiftTypes = shiftTypes,
                         isRunning = uiState.currentShiftRunning,
-                        remaining = todayRemaining
+                        remaining = todayRemaining,
+                        modifier = Modifier.weight(1f)
                     )
                     ShiftInfo(
                         label = nextLabel,
                         shift = uiState.nextShift,
-                        remaining = nextRemaining
+                        shiftTypes = shiftTypes,
+                        remaining = nextRemaining,
+                        modifier = Modifier.weight(1f)
                     )
                 }
-                // Смены профиля-оверлея (если наложение включено)
+                // Смены профиля-оверлея (если наложение включено) — тот же двухстрочный формат
                 uiState.overlayName?.let { name ->
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                    val overlayTypes = overlayCache?.shiftTypes.orEmpty()
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(CARD_COLUMN_GAP)
                     ) {
-                        val overlayValue = shiftValue(
-                            uiState.overlayCurrentShift,
-                            uiState.overlayCurrentShiftRunning
+                        ShiftInfo(
+                            label = stringResource(R.string.today_prefix),
+                            shift = uiState.overlayCurrentShift,
+                            shiftTypes = overlayTypes,
+                            isRunning = uiState.overlayCurrentShiftRunning,
+                            modifier = Modifier.weight(1f)
                         )
-                        Text(
-                            text = "$name: $overlayValue",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "$name: ${shiftValue(uiState.overlayNextShift)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        ShiftInfo(
+                            label = nextLabel,
+                            shift = uiState.overlayNextShift,
+                            shiftTypes = overlayTypes,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -339,7 +408,8 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                             yearMonth = yearMonth,
                             cache = cache!!,
                             overlay = overlayCache,
-                            viewModel = viewModel
+                            viewModel = viewModel,
+                            today = today
                         )
                     }
                 }

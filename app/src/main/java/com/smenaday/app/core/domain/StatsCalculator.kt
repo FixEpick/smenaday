@@ -44,9 +44,9 @@ data class StatsResult(
  * Ночная доплата: PERCENT — % от оплаты смены, PER_HOUR — value * ночные часы.
  * Нерабочий день с isPaid=true добавляет payAmount (фикс за день).
  * НДФЛ: grossPay * taxPercent / 100 (по умолчанию 13%).
- * Переработка: только смены «Подработка» и рабочие смены, проставленные
- * вручную в выходные дни цикла (DayOverride). Смены по циклу графика
- * нормой не считаются — любой шаблон (1/3, 2/2, 3/3 и т.д.) даёт 0.
+ * Переработка: только ручные смены «Подработка» (PART_TIME), поставленные
+ * поверх основного графика цикла. Смены цикла (в том числе перенесённые
+ * на выходной день) и любые шаблоны (1/3, 2/2, 3/3 и т.д.) дают 0.
  * Часы переработки оплачиваются по среднему часовому из basePay/totalHours.
  */
 object StatsCalculator {
@@ -135,25 +135,27 @@ object StatsCalculator {
                     val hours = Duration.between(start, end).toMinutes() / 60.0
                     totalHours += hours
 
-                    // Переработка: только ручные «Подработки» (цикл не PART_TIME)
-                    // и рабочие смены, поставленные в выходной день цикла.
-                    // Свой цикл — не переработка.
-                    if (dayOverride != null) {
+                    // Переработка: только ручные «Подработки» (PART_TIME) поверх
+                    // основного графика. Смены цикла (DAY/NIGHT), даже перенесённые
+                    // на выходной день, переработкой не считаются.
+                    if (dayOverride != null && effective.category == ShiftCategory.PART_TIME) {
                         val cycleCat = ShiftCalculator.cycleCategory(date, pattern)
-                        val manualPartTime = effective.category == ShiftCategory.PART_TIME &&
-                            cycleCat != ShiftCategory.PART_TIME
-                        val workedOnRestDay = cycleCat !in WORKING_CATEGORIES
-                        if (manualPartTime || workedOnRestDay) {
+                        if (cycleCat != ShiftCategory.PART_TIME) {
                             overtimeHours += hours
                         }
                     }
 
-                    // «Полная ночная смена» — все часы идут в ночные
+                    // Ночные часы:
+                    //  - «полная ночная смена» (флаг у типа) — все часы смены;
+                    //  - иначе — только пересечение с ночным интервалом (22:00–06:00).
+                    // Оба варианта взаимоисключающие — одни и те же часы
+                    // не могут попасть в ночные дважды. Больше отработанных
+                    // часов смена дать не может, поэтому результат ограничен hours.
                     val shiftNightHours = if (shiftType.isFullNightShift) {
                         hours
                     } else {
                         nightOverlapHours(start, end, nightStart, nightEnd)
-                    }
+                    }.coerceIn(0.0, hours)
                     nightHours += shiftNightHours
 
                     val inSalary = monthlyFixed && shiftType.id in salaryTypeIds
