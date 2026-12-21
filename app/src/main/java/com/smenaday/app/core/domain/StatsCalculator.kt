@@ -48,6 +48,9 @@ data class StatsResult(
  * поверх основного графика цикла. Смены цикла (в том числе перенесённые
  * на выходной день) и любые шаблоны (1/3, 2/2, 3/3 и т.д.) дают 0.
  * Часы переработки оплачиваются по среднему часовому из basePay/totalHours.
+ * Режим MONTHLY_FIXED: цена окладной смены = оклад / плановое число окладных смен
+ * (по паттерну, без overrides), а выплата = фактическое число смен * цена —
+ * снятая смена уменьшает выплату на стоимость одной смены.
  */
 object StatsCalculator {
 
@@ -71,21 +74,28 @@ object StatsCalculator {
             ?.let(DateTimeConverters::parseTime) ?: DEFAULT_NIGHT_END
         val taxPercent = settings?.taxPercent ?: DEFAULT_TAX_PERCENT
 
-        // Режим фиксированного оклада: стоимость одной смены = оклад / N смен за период
-        val monthlyFixed = settings?.payMode == PayMode.MONTHLY_FIXED &&
-            (settings?.monthlySalary ?: 0.0) > 0.0
+        // Режим фиксированного оклада. Цена смены фиксируется по плану (паттерн
+        // без overrides): оклад / плановое число окладных смен. Выплата считается
+        // по факту: фактическое число смен * цена. Поэтому снятая смена
+        // («Выходной»/«Отгул»/«Отпуск»/«Больничный») уменьшает выплату ровно
+        // на стоимость одной смены, а цена смены не растёт.
+        val salary = settings?.monthlySalary ?: 0.0
+        val monthlyFixed = settings?.payMode == PayMode.MONTHLY_FIXED && salary > 0.0
         val salaryTypeIds = settings.salaryTypeIdSet()
-        val fixedShiftCount = if (monthlyFixed) {
+        val plannedFixedShiftCount = if (monthlyFixed) {
+            countFixedShifts(period, profile, shiftTypes, pattern, emptyList(), salaryTypeIds)
+        } else 0
+        val actualFixedShiftCount = if (monthlyFixed) {
             countFixedShifts(period, profile, shiftTypes, pattern, overrides, salaryTypeIds)
         } else 0
-        val fixedShiftCost = if (fixedShiftCount > 0) {
-            settings!!.monthlySalary / fixedShiftCount
+        val fixedShiftCost = if (plannedFixedShiftCount > 0) {
+            salary / plannedFixedShiftCount
         } else 0.0
 
-        // Динамическая цена смены «от оклада»: оклад / кол-во основных смен в месяце.
+        // Динамическая цена смены «от оклада»: оклад / плановое кол-во основных смен
+        // в месяце (тоже по паттерну без overrides — чтобы цена не «прыгала» от снятых смен).
         // Основные смены — типы из оклада, а если они не заданы — «День» и «Ночь».
         // Цена считается по месяцу конкретной даты (кэш — чтобы не пересчитывать).
-        val salary = settings?.monthlySalary ?: 0.0
         val mainTypeIds = mainShiftTypeIds(allShiftTypes, salaryTypeIds)
         val derivedCostByMonth = mutableMapOf<java.time.YearMonth, Double>()
         fun derivedShiftCostFor(date: LocalDate): Double {
@@ -94,7 +104,7 @@ object StatsCalculator {
             return derivedCostByMonth.getOrPut(ym) {
                 val monthPeriod = StatsPeriod(ym.atDay(1), ym.plusMonths(1).atDay(1))
                 val count = countFixedShifts(
-                    monthPeriod, profile, allShiftTypes, pattern, overrides, mainTypeIds
+                    monthPeriod, profile, allShiftTypes, pattern, emptyList(), mainTypeIds
                 )
                 if (count > 0) salary / count else 0.0
             }
@@ -160,8 +170,8 @@ object StatsCalculator {
 
                     val inSalary = monthlyFixed && shiftType.id in salaryTypeIds
                     val shiftPay = when {
-                        // Смены из оклада — равные доли; своя сумма дня их не переопределяет
-                        inSalary -> fixedShiftCost
+                        // Окладные смены копятся после цикла: факт × плановая цена смены
+                        inSalary -> 0.0
                         // Своя оплата за день (подработка и др.) — приоритет над ставкой типа
                         dayOverride?.customPayAmount != null -> dayOverride.customPayAmount
                         // Динамическая цена: оклад / кол-во основных смен в месяце
@@ -199,6 +209,13 @@ object StatsCalculator {
             date = date.plusDays(1)
         }
 
+        // Окладная часть: фактическое число окладных смен × плановая цена смены.
+        // Нерабочие дни (Отгул/Отпуск/Больничный/Выходной) в счёт не входят,
+        // но добавку за них даёт только isPaid + payAmount (у них payAmount = null/0).
+        if (monthlyFixed) {
+            basePay += actualFixedShiftCount * fixedShiftCost
+        }
+
         val averageRate = if (totalHours > 0) basePay / totalHours else 0.0
         val overtimePay = if (monthlyFixed) 0.0 else overtimeHours * averageRate
 
@@ -232,8 +249,9 @@ object StatsCalculator {
         settings?.payMode == PayMode.MONTHLY_FIXED && (settings?.monthlySalary ?: 0.0) > 0.0
 
     /**
-     * Динамическая стоимость одной смены в периоде при режиме MONTHLY_FIXED:
-     * monthlySalary / количество рабочих смен типов из salaryShiftTypeIds.
+     * Стоимость одной смены в периоде при режиме MONTHLY_FIXED:
+     * monthlySalary / плановое количество рабочих смен типов из salaryShiftTypeIds
+     * (по паттерну, без учёта overrides — цена смены стабильна в течение месяца).
      * 0.0 — режим выключен или смен нет.
      */
     fun fixedSalaryShiftCost(
@@ -241,12 +259,11 @@ object StatsCalculator {
         profile: Profile,
         shiftTypes: List<ShiftType>,
         pattern: ShiftPattern,
-        overrides: List<DayOverride>,
         settings: ProfileSettings?
     ): Double {
         if (!isMonthlyFixed(settings)) return 0.0
         val ids = settings.salaryTypeIdSet()
-        val n = countFixedShifts(period, profile, shiftTypes, pattern, overrides, ids)
+        val n = countFixedShifts(period, profile, shiftTypes, pattern, emptyList(), ids)
         return if (n > 0) (settings?.monthlySalary ?: 0.0) / n else 0.0
     }
 
@@ -261,17 +278,16 @@ object StatsCalculator {
             }.map { it.id }.toSet()
         }
 
-    /** Количество основных смен в периоде (для цены смены от оклада). */
+    /** Количество основных смен в периоде по плану (без overrides) — для цены смены от оклада. */
     fun mainShiftCount(
         period: StatsPeriod,
         profile: Profile,
         shiftTypes: List<ShiftType>,
         pattern: ShiftPattern,
-        overrides: List<DayOverride>,
         settings: ProfileSettings?
     ): Int {
         val ids = mainShiftTypeIds(shiftTypes, settings.salaryTypeIdSet())
-        return countFixedShifts(period, profile, shiftTypes, pattern, overrides, ids)
+        return countFixedShifts(period, profile, shiftTypes, pattern, emptyList(), ids)
     }
 
     /** Количество рабочих смен в периоде, входящих в оклад. */

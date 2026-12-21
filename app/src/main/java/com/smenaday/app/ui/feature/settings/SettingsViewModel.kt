@@ -280,7 +280,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     profile = profile.toDomain(),
                     shiftTypes = types.map { it.toDomain() },
                     pattern = pattern.toDomain(),
-                    overrides = emptyList(),
                     settings = settings.toDomain()
                 )
                 if (count > 0) {
@@ -469,9 +468,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val patternEntity = patternFlow.first() ?: return null
         val settingsEntity = settingsFlow.first() ?: return null
         val types = shiftTypesFlow.first().map { it.toDomain() }
-        val ovs = db.dayOverrideDao()
-            .getOverridesForMonth(profileEntity.id, 0L, Long.MAX_VALUE).first()
-            .map { it.toDomain() }
         val p = profileEntity.toDomain()
         val s = ProfileSettings(
             currencySymbol = settingsEntity.currencySymbol,
@@ -486,8 +482,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         )
         val ym = YearMonth.now()
         val period = StatsPeriod(ym.atDay(1), ym.plusMonths(1).atDay(1))
+        // Плановое количество смен (без overrides): цена смены не зависит от снятых дней
         val cost = StatsCalculator.fixedSalaryShiftCost(
-            period, p, types, patternEntity.toDomain(), ovs, s
+            period, p, types, patternEntity.toDomain(), s
         )
         val n = if (cost > 0) (monthlySalary / cost).toInt() else 0
         return SalaryPreview(n, cost, monthlySalary)

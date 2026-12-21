@@ -3,6 +3,7 @@ package com.smenaday.app.core.domain
 import com.smenaday.app.core.model.HourPrecision
 import com.smenaday.app.core.model.NightBonusType
 import com.smenaday.app.core.model.PayMethod
+import com.smenaday.app.core.model.PayMode
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.TaxDisplayMode
 import com.smenaday.app.core.model.domain.Profile
@@ -362,5 +363,68 @@ class StatsCalculatorTest {
         // 100 000 / 16 основных смен = 6 250 за смену «Подработка»
         assertEquals(6250.0, result.basePay, 0.001)
         assertEquals(1, result.totalShifts - 16)
+    }
+
+    @Test
+    fun `monthly fixed salary minus one shift keeps shift price and cuts pay by shift cost`() {
+        // Оклад 132 000, паттерн 2/2 -> 16 окладных смен в январе 2024.
+        // Одна смена заменена на «Выходной» (OFF): 15 смен x 8 250 = 123 750.
+        val pat = pattern(2, "DAY,OFF")
+        val day = shiftType(
+            id = 1,
+            category = ShiftCategory.DAY,
+            start = "08:00",
+            end = "20:00",
+            payMethod = PayMethod.SALARY,
+            payAmount = 132_000.0,
+            isPaid = true
+        )
+        val off = shiftType(
+            id = 2,
+            category = ShiftCategory.OFF,
+            start = null,
+            end = null,
+            payMethod = PayMethod.NONE,
+            payAmount = null,
+            isPaid = true
+        )
+        val types = listOf(day, off)
+        val period = StatsPeriod(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 2, 1))
+        val salarySettings = settings(taxPercent = 0.0).copy(
+            payMode = PayMode.MONTHLY_FIXED,
+            monthlySalary = 132_000.0,
+            salaryShiftTypeIds = "1"
+        )
+
+        val full = StatsCalculator.calculateStats(
+            period = period,
+            profile = profile(),
+            shiftTypes = types,
+            pattern = pat,
+            overrides = emptyList(),
+            settings = salarySettings
+        )
+        val withOff = StatsCalculator.calculateStats(
+            period = period,
+            profile = profile(),
+            shiftTypes = types,
+            pattern = pat,
+            overrides = listOf(override(LocalDate.of(2024, 1, 1), off.id)),
+            settings = salarySettings
+        )
+
+        // Плановая цена смены не растёт при снятой смене
+        assertEquals(
+            8250.0,
+            StatsCalculator.fixedSalaryShiftCost(period, profile(), types, pat, salarySettings),
+            0.001
+        )
+        assertEquals(16, full.totalShifts)
+        assertEquals(132_000.0, full.basePay, 0.001)
+        assertEquals(15, withOff.totalShifts)
+        assertEquals(123_750.0, withOff.basePay, 0.001)
+        assertEquals(123_750.0, withOff.netPay, 0.001)
+        // «На руки» уменьшилось ровно на стоимость одной смены
+        assertEquals(8250.0, full.netPay - withOff.netPay, 0.001)
     }
 }

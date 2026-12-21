@@ -32,6 +32,22 @@
    CI (`.github/workflows/release.yml`, триггер по тегам `v*`) сам соберёт APK и опубликует GitHub Release.
    `versionName` в CI берётся из тега (env `VERSION_NAME`), `versionCode` — всегда из `APP_VERSION_CODE`.
 
+### Только stable-релизы на GitHub
+- Тег и GitHub Release создаются **только для stable-версий** (без суффикса `-beta`).
+- Бета-теги (`v1.9.3-beta.1` и т.п.) на GitHub **не публикуются**: `release.yml` игнорирует теги с `-`
+  (`if: ${{ !contains(github.ref_name, '-') }}`), GitHub Release не создаётся.
+- Бета для проверки собирается **локально**:
+  ```bash
+  ./gradlew assembleBetaRelease
+  adb -s <device> install -r app/build/outputs/apk/beta/release/app-beta-release.apk
+  ```
+  Тег не создаётся, GitHub Release не появляется (пакет `com.smenaday.app.beta` ставится рядом со stable).
+- Если в репозитории остался beta-тег/релиз — удали его:
+  ```bash
+  gh release delete <tag> --yes --cleanup-tag
+  git push origin :refs/tags/<tag>
+  ```
+
 ## 3. Тесты (обязательно)
 Перед каждым коммитом запускай:
 
@@ -61,6 +77,11 @@
 - Не ломай существующие миграции БД и формат экспорта (обратная совместимость).
 - Учитывай detekt-правила проекта (`app/detekt.yml`, baseline `app/detekt-baseline.xml`): новые замечания блокируют сборку.
 - После изменений проверяй сборку: `./gradlew assembleBetaDebug`.
+- Не коммить `*.new`, `*.hprof`, `*.apk`, `*.aab`, `/.artifacts/` (уже перечислены в `.gitignore`).
+- Если CI падает на 429 от Maven Central — используй `.github/scripts/gradlew-retry.sh`
+  (3 попытки, пауза 25 с, зеркало `repo1.maven.org` подключено в `settings.gradle.kts`).
+  Локально: `bash .github/scripts/gradlew-retry.sh <tasks>` или
+  `./gradlew <tasks>` (в Windows — через Git Bash / WSL).
 
 ## 6. Отчётность
 После выполнения задачи присылай краткий отчёт:

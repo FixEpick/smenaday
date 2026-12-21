@@ -190,12 +190,12 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         val monthlyFixed = StatsCalculator.isMonthlyFixed(s)
         val salaryIds = with(StatsCalculator) { s.salaryTypeIdSet() }
         val shiftCost = if (monthlyFixed) {
-            StatsCalculator.fixedSalaryShiftCost(period, p, shiftTypes, pat, ovs, s)
+            StatsCalculator.fixedSalaryShiftCost(period, p, shiftTypes, pat, s)
         } else 0.0
-        // Цена смены «от оклада» за текущий месяц (оклад / кол-во основных смен)
+        // Цена смены «от оклада» за текущий месяц (оклад / плановое кол-во основных смен)
         val monthPeriod = StatsPeriod(month.atDay(1), month.plusMonths(1).atDay(1))
         val derivedShiftCost = run {
-            val n = StatsCalculator.mainShiftCount(monthPeriod, p, shiftTypes, pat, ovs, s)
+            val n = StatsCalculator.mainShiftCount(monthPeriod, p, shiftTypes, pat, s)
             val salary = s?.monthlySalary ?: 0.0
             if (n > 0 && salary > 0.0) salary / n else 0.0
         }
