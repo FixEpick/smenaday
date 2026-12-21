@@ -139,6 +139,12 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         selectedMode.value = mode
     }
 
+    /** Клик по столбцу гистограммы: показываем статистику выбранного месяца. */
+    fun selectMonth(month: YearMonth) {
+        selectedMonth.value = month
+        selectedMode.value = StatsMode.MONTH
+    }
+
     fun previousMonth() {
         if (selectedMode.value == StatsMode.YEAR) {
             selectedMonth.value = selectedMonth.value.minusYears(1)

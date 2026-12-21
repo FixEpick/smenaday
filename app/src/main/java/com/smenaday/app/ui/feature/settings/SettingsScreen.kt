@@ -1,6 +1,8 @@
 package com.smenaday.app.ui.feature.settings
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.smenaday.app.R
@@ -42,9 +46,6 @@ import com.smenaday.app.core.export.ImportMode
 import com.smenaday.app.core.export.ImportResult
 import com.smenaday.app.core.export.ProfileTransfer
 import com.smenaday.app.core.sync.SyncManager
-import com.google.android.gms.common.api.ApiException
-import com.google.android.gms.common.api.CommonStatusCodes
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
 enum class SettingsPage { MAIN, SHIFT_TYPES, SCHEDULE, FINANCE, DATA, PERMISSIONS, HELP, ABOUT }
 
@@ -58,10 +59,13 @@ fun SettingsScreen(
     /** Первичная настройка финансов после онбординга. */
     firstRun: Boolean = false,
     /** Выход из настроек целиком (возврат на вкладку календаря). */
-    onExit: (() -> Unit)? = null
+    onExit: (() -> Unit)? = null,
+    /** Защита от выхода с несохранёнными правками экрана «Финансы и оплата». */
+    financeGuard: FinanceLeaveGuard? = null
 ) {
     val state by viewModel.uiState.collectAsState()
     val backupSettings by viewModel.backupSettings.collectAsState()
+    val qrState by viewModel.qrState.collectAsState()
     val importConflict by viewModel.importConflict.collectAsState()
     val importEvent by viewModel.importEvent.collectAsState()
     val restoreEvent by viewModel.restoreEvent.collectAsState()
@@ -81,6 +85,8 @@ fun SettingsScreen(
     val strQrScanFailed = stringResource(R.string.qr_scan_failed)
     val strQrScanUnrecognized = stringResource(R.string.qr_scan_unrecognized)
     val strQrScanBadFormat = stringResource(R.string.qr_scan_bad_format)
+    val strScannerUnavailable = stringResource(R.string.qr_scan_unavailable)
+    val strCameraPermissionDenied = stringResource(R.string.qr_scan_no_permission)
     val strImportSuccess = stringResource(R.string.import_success)
     val strImportSuccessReplaced = stringResource(R.string.import_success_replaced)
     val strImportFailedPrefix = stringResource(R.string.import_failed, "")
@@ -124,58 +130,69 @@ fun SettingsScreen(
         }
     }
 
-    // Единый QR-сканер (Google Code Scanner): http(s) → Wi-Fi синхронизация,
+    fun toast(message: String, long: Boolean = false) {
+        android.widget.Toast.makeText(
+            context,
+            message,
+            if (long) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    // Результат сканирования: http(s) → Wi-Fi синхронизация,
     // JSON/сжатый payload → импорт профиля, остальное → ошибка формата.
-    val scanQrLauncher: () -> Unit = {
+    fun handleScanResult(raw: String?) {
+        when {
+            raw == null -> toast(strQrScanUnrecognized)
+            raw.startsWith("http://") || raw.startsWith("https://") -> scope.launch {
+                val json = SyncManager.fetchProfile(raw)
+                if (json != null) {
+                    viewModel.onImportText(json)
+                } else {
+                    showSyncErrorDialog = true
+                }
+            }
+            raw.startsWith("{") -> viewModel.onImportText(raw)
+            else -> {
+                val json = ProfileTransfer.decodeQrPayload(raw)
+                if (json != null) {
+                    viewModel.onImportText(json)
+                } else {
+                    toast(strQrScanBadFormat, long = true)
+                }
+            }
+        }
+    }
+
+    // Запуск сканера: без Play Services/камеры не падаем, а показываем toast
+    fun startQrScanner() {
         val activity = context as? Activity
         if (activity == null) {
-            android.widget.Toast.makeText(
-                context, strQrScanFailed,
-                android.widget.Toast.LENGTH_SHORT
-            ).show()
+            toast(strQrScanFailed)
+            return
+        }
+        launchQrScanner(
+            activity = activity,
+            onRawValue = { raw -> handleScanResult(raw) },
+            onFailure = { toast(strScannerUnavailable, long = true) }
+        )
+    }
+
+    // Разрешение на камеру спрашиваем до инициализации сканера
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startQrScanner() else toast(strCameraPermissionDenied, long = true)
+    }
+
+    fun onScanQrClick() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            startQrScanner()
         } else {
-            GmsBarcodeScanning.getClient(activity)
-                .startScan()
-                .addOnSuccessListener { result ->
-                    val raw = result.rawValue
-                    when {
-                        raw == null -> android.widget.Toast.makeText(
-                            context, strQrScanUnrecognized,
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                        raw.startsWith("http://") || raw.startsWith("https://") -> {
-                            scope.launch {
-                                val json = SyncManager.fetchProfile(raw)
-                                if (json != null) {
-                                    viewModel.onImportText(json)
-                                } else {
-                                    showSyncErrorDialog = true
-                                }
-                            }
-                        }
-                        raw.startsWith("{") -> viewModel.onImportText(raw)
-                        else -> {
-                            val json = ProfileTransfer.decodeQrPayload(raw)
-                            if (json != null) {
-                                viewModel.onImportText(json)
-                            } else {
-                                android.widget.Toast.makeText(
-                                    context, strQrScanBadFormat,
-                                    android.widget.Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        }
-                    }
-                }
-                .addOnFailureListener { e ->
-                    val canceled = (e as? ApiException)?.statusCode == CommonStatusCodes.CANCELED
-                    if (!canceled) {
-                        android.widget.Toast.makeText(
-                            context, strQrScanUnrecognized,
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -248,8 +265,15 @@ fun SettingsScreen(
         }
     }
 
+    // При входе в «Данные» пересчитываем, влезает ли профиль в QR-код
+    LaunchedEffect(page) {
+        if (page == SettingsPage.DATA) viewModel.refreshQrState()
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0),
+        // Явный непрозрачный фон: при Crossfade вкладок экраны не просвечивают друг сквозь друга
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0),
@@ -323,6 +347,7 @@ fun SettingsScreen(
                 SettingsPage.FINANCE -> FinanceContent(
                     state = state,
                     viewModel = viewModel,
+                    leaveGuard = financeGuard,
                     onSaved = {
                         if (firstRunFinance) onExit?.invoke()
                         else onPageChange(SettingsPage.MAIN)
@@ -331,11 +356,12 @@ fun SettingsScreen(
                 SettingsPage.DATA -> DataContent(
                     backupSettings = backupSettings,
                     viewModel = viewModel,
+                    qrTooLarge = qrState == QrPayloadState.TOO_LARGE,
                     onExportClick = { exportLauncher.launch("smenaday-profile.json") },
                     onImportClick = {
                         importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     },
-                    onScanQrClick = scanQrLauncher,
+                    onScanQrClick = { onScanQrClick() },
                     onShareQrClick = { showQrDialog = true },
                     onRestoreClick = {
                         restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))

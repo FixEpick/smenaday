@@ -8,10 +8,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -20,6 +16,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.smenaday.app.R
 
+/**
+ * Поля «Символ валюты» и «НДФЛ, %».
+ * Без иконок-галочек внутри полей: значения применяются только кнопкой «Сохранить»
+ * (см. [FinanceContent]), чтобы не создавать ощущения автосохранения.
+ */
 @Composable
 internal fun CurrencyTaxEditor(
     currency: String,
@@ -29,53 +30,34 @@ internal fun CurrencyTaxEditor(
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    var currencyText by remember(currency) { mutableStateOf(currency) }
-    var taxText by remember(taxPercent) { mutableStateOf(taxPercent) }
-    var currencyApplied by remember { mutableStateOf(true) }
-    var taxApplied by remember { mutableStateOf(true) }
-
-    fun applyCurrency() {
-        currencyApplied = true
-        focusManager.clearFocus()
-        keyboard?.hide()
-    }
-
-    fun applyTax() {
-        taxApplied = true
+    val hideKeyboard = {
         focusManager.clearFocus()
         keyboard?.hide()
     }
 
     Column {
         OutlinedTextField(
-            value = currencyText,
-            onValueChange = {
-                currencyApplied = false
-                currencyText = it
-                if (it.length <= 4) onCurrencyChange(it)
-            },
+            value = currency,
+            onValueChange = { if (it.length <= MAX_CURRENCY_LENGTH) onCurrencyChange(it) },
             label = { Text(stringResource(R.string.currency_symbol)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { applyCurrency() }),
-            trailingIcon = { ApplyCheckIcon(!currencyApplied, ::applyCurrency) },
+            keyboardActions = KeyboardActions(onDone = { hideKeyboard() }),
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
-            value = taxText,
-            onValueChange = {
-                taxApplied = false
-                taxText = it.filter { c -> c.isDigit() || c == '.' }
-                onTaxChange(taxText)
-            },
+            value = taxPercent,
+            onValueChange = { onTaxChange(it.filter { c -> c.isDigit() || c == '.' }) },
             label = { Text(stringResource(R.string.tax_percent)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { applyTax() }),
-            trailingIcon = { ApplyCheckIcon(!taxApplied, ::applyTax) },
+            keyboardActions = KeyboardActions(onDone = { hideKeyboard() }),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp)
         )
     }
 }
+
+/** Максимальная длина символа валюты. */
+private const val MAX_CURRENCY_LENGTH = 4

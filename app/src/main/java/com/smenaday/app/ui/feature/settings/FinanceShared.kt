@@ -1,10 +1,5 @@
 package com.smenaday.app.ui.feature.settings
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -13,7 +8,6 @@ import com.smenaday.app.R
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
-import com.smenaday.app.ui.theme.successColor
 import com.smenaday.app.ui.util.formatMoney
 
 /** Категории, участвующие в расчёте оклада: только День и Ночь. */
@@ -69,22 +63,3 @@ internal fun parseColorSafe(hex: String): Color =
     runCatching { Color(hex.toColorInt()) }.getOrElse {
         Color.Gray
     }
-
-/** Галочка применения: серая — есть неприменённые правки, зелёная — значение принято. */
-@Composable
-internal fun ApplyCheckIcon(dirty: Boolean, onApply: () -> Unit) {
-    val appliedGreen = successColor()
-    IconButton(onClick = onApply) {
-        Icon(
-            Icons.Default.Check,
-            contentDescription = stringResource(
-                if (dirty) R.string.apply else R.string.applied
-            ),
-            tint = if (dirty) {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-            } else {
-                appliedGreen
-            }
-        )
-    }
-}

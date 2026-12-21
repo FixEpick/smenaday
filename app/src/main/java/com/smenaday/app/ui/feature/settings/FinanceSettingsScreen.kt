@@ -19,9 +19,12 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +39,21 @@ import com.smenaday.app.core.model.PayMode
 import com.smenaday.app.ui.util.categoryLabel
 import com.smenaday.app.ui.util.clearFocusOnTap
 
+/** Есть ли на экране «Финансы и оплата» правки, которые ещё не сохранены. */
+private fun isFinanceDirty(
+    state: SettingsUiState,
+    currencyText: String,
+    taxText: String,
+    payMode: PayMode,
+    salaryText: String,
+    effectiveIds: Set<Long>,
+    savedIds: Set<Long>
+): Boolean = currencyText != state.currencySymbol ||
+    taxText != state.taxPercent ||
+    payMode != state.payMode ||
+    salaryText != state.monthlySalary ||
+    effectiveIds != savedIds
+
 /**
  * Экран «Финансы и оплата»: валюта/НДФЛ, режим расчёта (ставки смен
  * или фиксированный оклад за месяц) и динамический пересчёт цены смены.
@@ -45,6 +63,7 @@ import com.smenaday.app.ui.util.clearFocusOnTap
 fun FinanceContent(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
+    leaveGuard: FinanceLeaveGuard? = null,
     onSaved: () -> Unit
 ) {
     val context = LocalContext.current
@@ -75,11 +94,56 @@ fun FinanceContent(
     val effectiveIds = (selectedIds
         ?: state.salaryShiftTypeIds.ifEmpty { defaultIds }) intersect eligibleIds
 
+    // Значения из БД — для определения несохранённых правок
+    val savedIds = state.salaryShiftTypeIds.ifEmpty { defaultIds } intersect eligibleIds
+    val isDirty = isFinanceDirty(
+        state, currencyText, taxText, payMode, salaryText, effectiveIds, savedIds
+    )
+
     fun updateType(updated: ShiftTypeEntity) {
         types = types.map { if (it.id == updated.id) updated else it }
         // Единственный источник истины — тип смены: сразу пишем в БД,
         // чтобы изменение было видно в «Типах смен» и в статистике
         viewModel.updateShiftType(updated)
+    }
+
+    fun save() {
+        // Сначала прячем клавиатуру: после сохранения фокус не нужен
+        focusManager.clearFocus()
+        // Сбрасываем флаг правок до onSaved, иначе защита от выхода покажет диалог
+        leaveGuard?.isDirty = false
+        val changedTypes = types.filter { local ->
+            state.shiftTypes.firstOrNull { it.id == local.id } != local
+        }
+        viewModel.saveFinance(
+            currencySymbol = currencyText,
+            taxPercent = taxText,
+            payMode = payMode,
+            monthlySalary = salaryText,
+            salaryShiftTypeIds = effectiveIds,
+            updatedShiftTypes = changedTypes
+        )
+        Toast.makeText(
+            context,
+            strSavedToast,
+            Toast.LENGTH_SHORT
+        ).show()
+        onSaved()
+    }
+
+    // Сообщаем родителю о несохранённых правках и отдаём действие «Сохранить»
+    val saveHolder = rememberUpdatedState(newValue = { save() })
+    LaunchedEffect(isDirty) {
+        leaveGuard?.let { guard ->
+            guard.isDirty = isDirty
+            guard.saveAction = { saveHolder.value() }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            leaveGuard?.isDirty = false
+            leaveGuard?.saveAction = null
+        }
     }
 
     Column(
@@ -166,27 +230,7 @@ fun FinanceContent(
 
         // Кнопка «Сохранить»
         Button(
-            onClick = {
-                // Сначала прячем клавиатуру: после сохранения фокус не нужен
-                focusManager.clearFocus()
-                val changedTypes = types.filter { local ->
-                    state.shiftTypes.firstOrNull { it.id == local.id } != local
-                }
-                viewModel.saveFinance(
-                    currencySymbol = currencyText,
-                    taxPercent = taxText,
-                    payMode = payMode,
-                    monthlySalary = salaryText,
-                    salaryShiftTypeIds = effectiveIds,
-                    updatedShiftTypes = changedTypes
-                )
-                Toast.makeText(
-                    context,
-                    strSavedToast,
-                    Toast.LENGTH_SHORT
-                ).show()
-                onSaved()
-            },
+            onClick = { save() },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp)

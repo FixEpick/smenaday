@@ -86,6 +86,9 @@ data class DerivedSalaryPrice(
 /** Событие для UI после импорта профиля. */
 data class ImportEvent(val result: ImportResult)
 
+/** Доступность QR-кода профиля для текущего размера данных. */
+enum class QrPayloadState { UNKNOWN, READY, TOO_LARGE }
+
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
@@ -169,6 +172,21 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     /** Сжатый Base64-payload для QR; null — профиль слишком большой для QR. */
     suspend fun qrPayload(): String? = ProfileTransfer.exportQrPayload(getApplication())
+
+    /** Доступность QR-кода: пересчитывается при входе в раздел «Данные». */
+    private val _qrState = MutableStateFlow(QrPayloadState.UNKNOWN)
+    val qrState: StateFlow<QrPayloadState> = _qrState
+
+    fun refreshQrState() {
+        viewModelScope.launch {
+            val payload = runCatching { qrPayload() }.getOrNull()
+            _qrState.value = if (payload != null) {
+                QrPayloadState.READY
+            } else {
+                QrPayloadState.TOO_LARGE
+            }
+        }
+    }
 
     /**
      * ICS-экспорт смен указанного месяца.

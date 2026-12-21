@@ -110,7 +110,9 @@ data class DaySheetState(
     /** Категория по циклу паттерна (без учёта override). */
     val cycleCategory: ShiftCategory? = null,
     /** Категория, выбранная в override (null — override нет). */
-    val overrideCategory: ShiftCategory? = null
+    val overrideCategory: ShiftCategory? = null,
+    /** Символ валюты профиля — для подсказки «По умолчанию: …» в поле оплаты. */
+    val currencySymbol: String = "₽"
 )
 
 /** Ключ LRU-кэша сеток месяцев. [today] входит в ключ: иначе процесс,
@@ -274,6 +276,11 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         else db.shiftTypeDao().getShiftTypes(p.id)
     }
 
+    private val settingsFlow = profileFlow.flatMapLatest { p ->
+        if (p == null) flowOf(null)
+        else db.profileSettingsDao().getByProfileId(p.id)
+    }
+
     private val overridesFlow = profileFlow.flatMapLatest { p ->
         if (p == null) flowOf(emptyList())
         else db.dayOverrideDao().getOverridesForMonth(p.id, 0L, Long.MAX_VALUE)
@@ -354,7 +361,9 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     /** Выбранный для Bottom Sheet день (null — sheet закрыт). */
     private val selectedDay = MutableStateFlow<LocalDate?>(null)
 
-    val daySheetState: StateFlow<DaySheetState?> = combine(selectedDay, cache, remindersFlow) { date, c, reminders ->
+    val daySheetState: StateFlow<DaySheetState?> = combine(
+        selectedDay, cache, remindersFlow, settingsFlow
+    ) { date, c, reminders, settings ->
         if (date == null || c == null) {
             null
         } else {
@@ -381,7 +390,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 },
                 overrideCategory = dayOverride?.shiftTypeId?.let { id ->
                     c.shiftTypes.firstOrNull { it.id == id }?.category
-                }
+                },
+                currencySymbol = settings?.currencySymbol ?: "₽"
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)

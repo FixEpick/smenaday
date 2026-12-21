@@ -3,6 +3,7 @@ package com.smenaday.app.ui.feature.calendar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -112,13 +114,26 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
     }
 
     val baseMonth = remember(today) { YearMonth.now() }
-    val listState = rememberLazyListState()
+    // Список открывается сразу на сохранённой позиции (или на текущем месяце)
+    val savedScroll = remember { viewModel.savedScrollPosition }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = savedScroll?.first ?: CURRENT_HEADER_INDEX,
+        initialFirstVisibleItemScrollOffset = savedScroll?.second ?: 0
+    )
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
-    var initialScrollDone by remember { mutableStateOf(false) }
     var pdfExporting by remember { mutableStateOf(false) }
     var showPdfMenu by remember { mutableStateOf(false) }
     var pendingPdf by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+
+    // Заголовок месяца в шапке жёстко привязан к первому видимому элементу списка
+    // (пара «заголовок + сетка» на месяц): не зависит от закрытия шторок и сброса состояния
+    val visibleMonth by remember(baseMonth, listState) {
+        derivedStateOf {
+            val index = listState.firstVisibleItemIndex.coerceIn(0, MONTH_COUNT * 2 - 1)
+            baseMonth.plusMonths((index / 2 - MONTHS_PAST).toLong())
+        }
+    }
 
     // Системный диалог сохранения PDF: файл генерируется заранее,
     // чтобы во время создания не было «пустого» ожидания после выбора пути
@@ -138,7 +153,7 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
 
     // Генерация PDF месяца: share=true — меню «Поделиться», false — сохранение в файл
     fun exportPdf(share: Boolean) {
-        val month = uiState.month ?: YearMonth.now()
+        val month = visibleMonth
         val fileName = "smenaday-$month.pdf"
         coroutineScope.launch {
             pdfExporting = true
@@ -151,19 +166,6 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                     pendingPdf = fileName to bytes
                     pdfLauncher.launch(fileName)
                 }
-            }
-        }
-    }
-
-    // Первичный скролл: восстановить сохранённую позицию или текущий месяц
-    LaunchedEffect(cache) {
-        if (cache != null && !initialScrollDone) {
-            initialScrollDone = true
-            val saved = viewModel.savedScrollPosition
-            if (saved != null) {
-                listState.scrollToItem(saved.first, saved.second)
-            } else {
-                listState.scrollToItem(CURRENT_HEADER_INDEX)
             }
         }
     }
@@ -199,7 +201,11 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         // Заголовок месяца + кнопка "Сегодня"
         Row(
             modifier = Modifier
@@ -208,9 +214,7 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = uiState.month?.let {
-                    monthTitle(it, LocalConfiguration.current.locales[0])
-                } ?: "",
+                text = monthTitle(visibleMonth, LocalConfiguration.current.locales[0]),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,

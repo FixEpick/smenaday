@@ -64,6 +64,7 @@ import com.smenaday.app.R
 import com.smenaday.app.core.domain.DateTimeConverters
 import com.smenaday.app.core.domain.EffectiveDay
 import com.smenaday.app.core.domain.WORKING_CATEGORIES
+import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.core.model.domain.Note
 import com.smenaday.app.core.model.domain.Reminder
@@ -73,6 +74,7 @@ import com.smenaday.app.ui.feature.calendar.DaySheetState
 import com.smenaday.app.ui.theme.ShiftColors
 import com.smenaday.app.ui.util.categoryLabel
 import com.smenaday.app.ui.util.clearFocusOnTap
+import com.smenaday.app.ui.util.formatMoney
 import com.smenaday.app.ui.util.showTimePickerDialog
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -292,18 +294,27 @@ fun DayBottomSheet(
                         } ?: ""
                     )
                 }
+                // Подсказка о ставке по умолчанию — в placeholder поля ввода
+                val defaultPayMoney = selectedShiftType?.let { type ->
+                    val amount = type.payAmount
+                    if (type.isSalaryDerived || amount == null || amount <= 0.0) null
+                    else formatMoney(amount, state.currencySymbol)
+                }
+                val defaultPayText = when {
+                    defaultPayMoney == null -> null
+                    selectedShiftType.payMethod == PayMethod.HOURLY ->
+                        stringResource(R.string.rate_per_hour, defaultPayMoney)
+                    else -> defaultPayMoney
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.custom_pay_label))
-                        Text(
-                            text = stringResource(R.string.custom_pay_sub),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        stringResource(R.string.custom_pay_label),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
                     if (state.override?.customPayAmount != null) {
                         TextButton(onClick = {
                             customPayText = ""
@@ -320,7 +331,13 @@ fun DayBottomSheet(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text(stringResource(R.string.amount)) },
+                    placeholder = {
+                        Text(
+                            defaultPayText?.let {
+                                stringResource(R.string.custom_pay_placeholder_default, it)
+                            } ?: stringResource(R.string.amount)
+                        )
+                    },
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
                         imeAction = androidx.compose.ui.text.input.ImeAction.Done

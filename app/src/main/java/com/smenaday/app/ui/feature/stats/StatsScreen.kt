@@ -124,7 +124,11 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         // Переключатель периода
         Row(
             modifier = Modifier
@@ -363,7 +367,11 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
             // Гистограмма: смены/заработок за последние 6 месяцев
             if (state.monthlyShifts.isNotEmpty()) {
                 item {
-                    MonthlyShiftsChart(state.monthlyShifts, state.month)
+                    MonthlyShiftsChart(
+                        bars = state.monthlyShifts,
+                        selectedMonth = state.month,
+                        onSelectMonth = viewModel::selectMonth
+                    )
                 }
             }
         }
@@ -401,7 +409,8 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
 @Composable
 private fun MonthlyShiftsChart(
     bars: List<MonthBar>,
-    selectedMonth: java.time.YearMonth?
+    selectedMonth: java.time.YearMonth?,
+    onSelectMonth: (java.time.YearMonth) -> Unit
 ) {
     val locale = LocalConfiguration.current.locales[0]
     var moneyMode by remember { mutableStateOf(false) }
@@ -473,7 +482,12 @@ private fun MonthlyShiftsChart(
                         items(bars) { bar ->
                             val value = barValue(bar)
                             Column(
-                                modifier = Modifier.width(itemWidth),
+                                modifier = Modifier
+                                    .width(itemWidth)
+                                    // Клик по столбцу — переключить статистику на этот месяц
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSelectMonth(bar.month) }
+                                    .padding(vertical = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(

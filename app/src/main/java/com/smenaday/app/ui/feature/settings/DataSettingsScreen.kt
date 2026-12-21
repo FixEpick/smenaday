@@ -20,6 +20,8 @@ import java.util.Locale
 fun DataContent(
     backupSettings: BackupSettings,
     viewModel: SettingsViewModel,
+    /** Профиль не влезает в QR-код — пункт «Мой QR-код профиля» отключён. */
+    qrTooLarge: Boolean = false,
     onExportClick: () -> Unit,
     onImportClick: () -> Unit,
     onScanQrClick: () -> Unit,
@@ -79,9 +81,13 @@ fun DataContent(
             )
             SettingClickableRow(
                 title = stringResource(R.string.share_qr),
-                subtitle = stringResource(R.string.share_qr_sub),
+                subtitle = stringResource(
+                    if (qrTooLarge) R.string.share_qr_too_large_sub
+                    else R.string.share_qr_sub
+                ),
                 value = "",
-                onClick = onShareQrClick
+                onClick = onShareQrClick,
+                enabled = !qrTooLarge
             )
             SettingClickableRow(
                 title = stringResource(R.string.sync_send),

@@ -3,6 +3,7 @@ package com.smenaday.app.ui.navigation
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -13,6 +14,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -39,6 +41,7 @@ import com.smenaday.app.ui.feature.calendar.CalendarScreen
 import com.smenaday.app.ui.feature.calendar.CalendarViewModel
 import com.smenaday.app.ui.feature.onboarding.OnboardingScreen
 import com.smenaday.app.ui.feature.onboarding.OnboardingViewModel
+import com.smenaday.app.ui.feature.settings.FinanceLeaveGuard
 import com.smenaday.app.ui.feature.settings.SettingsPage
 import com.smenaday.app.ui.feature.settings.SettingsScreen
 import com.smenaday.app.ui.feature.stats.StatsScreen
@@ -81,6 +84,23 @@ fun MainScreen(
         mutableStateOf(if (pendingFinance) SettingsPage.FINANCE else SettingsPage.MAIN)
     }
     var showExitDialog by remember { mutableStateOf(false) }
+    // Защита от выхода с несохранённых правок экрана «Финансы и оплата»
+    val financeGuard = remember { FinanceLeaveGuard() }
+    var pendingLeave by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    // Выход с экрана настроек: с несохранёнными правками — через диалог
+    fun leaveSettings(action: () -> Unit) {
+        if (financeGuard.isDirty) pendingLeave = action else action()
+    }
+
+    // Переход между подэкранами настроек (назад в меню — через защиту от выхода)
+    fun changeSettingsPage(page: SettingsPage) {
+        if (page == SettingsPage.MAIN) {
+            leaveSettings { settingsPage = SettingsPage.MAIN }
+        } else {
+            settingsPage = page
+        }
+    }
 
     LaunchedEffect(pendingFinance) {
         if (!pendingFinance) {
@@ -105,34 +125,41 @@ fun MainScreen(
     //  - открыт подэкран настроек → возврат в меню настроек;
     //  - открыта вкладка Статистика/Настройки → переключение на Календарь;
     //  - открыт Календарь → подтверждение выхода из приложения.
-    BackHandler {
-        when {
-            selectedTab == TAB_SETTINGS && settingsPage != SettingsPage.MAIN ->
-                settingsPage = SettingsPage.MAIN
-            selectedTab != TAB_CALENDAR -> selectedTab = TAB_CALENDAR
-            else -> showExitDialog = true
-        }
-    }
+    MainBackHandler(
+        selectedTab = selectedTab,
+        settingsPage = settingsPage,
+        onLeaveSettingsPage = { leaveSettings { settingsPage = SettingsPage.MAIN } },
+        onBackToCalendar = { selectedTab = TAB_CALENDAR },
+        onExit = { showExitDialog = true }
+    )
 
     Scaffold(
         bottomBar = {
             MainBottomBar(
                 selectedTab = selectedTab,
                 onSelectTab = { tab ->
-                    settingsPage = SettingsPage.MAIN
-                    selectedTab = tab
+                    leaveSettings {
+                        settingsPage = SettingsPage.MAIN
+                        selectedTab = tab
+                    }
                 }
             )
         }
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(MaterialTheme.colorScheme.background)
+        ) {
             Crossfade(targetState = selectedTab, label = "tabFade") { tab ->
                 MainTabContent(
                     tab = tab,
                     calendarViewModel = viewModel,
                     openDate = openDate,
                     settingsPage = settingsPage,
-                    onSettingsPageChange = { settingsPage = it },
+                    onSettingsPageChange = { changeSettingsPage(it) },
+                    financeGuard = financeGuard,
                     firstRun = pendingFinance,
                     onExitSettings = {
                         pendingFinance = false
@@ -147,6 +174,77 @@ fun MainScreen(
     if (showExitDialog) {
         ExitConfirmDialog(onDismiss = { showExitDialog = false })
     }
+
+    // Подтверждение выхода с несохранёнными изменениями («Финансы и оплата»)
+    UnsavedChangesHost(
+        pendingLeave = pendingLeave,
+        financeGuard = financeGuard,
+        onClearPending = { pendingLeave = null }
+    )
+}
+
+/** Обработка системного «Назад» на главном экране. */
+@Composable
+private fun MainBackHandler(
+    selectedTab: Int,
+    settingsPage: SettingsPage,
+    onLeaveSettingsPage: () -> Unit,
+    onBackToCalendar: () -> Unit,
+    onExit: () -> Unit
+) {
+    BackHandler {
+        when {
+            selectedTab == TAB_SETTINGS && settingsPage != SettingsPage.MAIN ->
+                onLeaveSettingsPage()
+            selectedTab != TAB_CALENDAR -> onBackToCalendar()
+            else -> onExit()
+        }
+    }
+}
+
+/** Показывает диалог подтверждения выхода, если есть отложенное действие ухода. */
+@Composable
+private fun UnsavedChangesHost(
+    pendingLeave: (() -> Unit)?,
+    financeGuard: FinanceLeaveGuard,
+    onClearPending: () -> Unit
+) {
+    val leaveAction = pendingLeave ?: return
+    UnsavedChangesDialog(
+        onSave = {
+            onClearPending()
+            financeGuard.isDirty = false
+            financeGuard.saveAction?.invoke()
+            leaveAction()
+        },
+        onDiscard = {
+            onClearPending()
+            financeGuard.isDirty = false
+            leaveAction()
+        },
+        onDismiss = onClearPending
+    )
+}
+
+/** Диалог подтверждения выхода с несохранёнными изменениями. */
+@Composable
+private fun UnsavedChangesDialog(
+    onSave: () -> Unit,
+    onDiscard: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.unsaved_changes_message)) },
+        confirmButton = {
+            TextButton(onClick = onSave) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDiscard) {
+                Text(stringResource(R.string.exit_without_saving))
+            }
+        }
+    )
 }
 
 /** Содержимое активной вкладки. */
@@ -157,6 +255,7 @@ private fun MainTabContent(
     openDate: LocalDate?,
     settingsPage: SettingsPage,
     onSettingsPageChange: (SettingsPage) -> Unit,
+    financeGuard: FinanceLeaveGuard,
     firstRun: Boolean,
     onExitSettings: () -> Unit
 ) {
@@ -167,7 +266,8 @@ private fun MainTabContent(
             page = settingsPage,
             onPageChange = onSettingsPageChange,
             firstRun = firstRun,
-            onExit = onExitSettings
+            onExit = onExitSettings,
+            financeGuard = financeGuard
         )
     }
 }

@@ -219,7 +219,7 @@ internal fun MonthlySalaryEditor(
     }
 }
 
-/** Поле «Оклад за месяц» с галочкой применения. */
+/** Поле «Оклад за месяц». Без галочки: значение сохраняется кнопкой «Сохранить». */
 @Composable
 private fun SalaryField(
     value: String,
@@ -228,29 +228,22 @@ private fun SalaryField(
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    // true — значение зафиксировано (галочка серая), false — есть правки
-    var applied by remember { mutableStateOf(true) }
-
-    fun apply() {
-        applied = true
-        focusManager.clearFocus()
-        keyboard?.hide()
-    }
 
     OutlinedTextField(
         value = value,
-        onValueChange = {
-            applied = false
-            onValueChange(it.filter { c -> c.isDigit() })
-        },
+        onValueChange = { onValueChange(it.filter { c -> c.isDigit() }) },
         label = { Text(stringResource(R.string.monthly_salary_label)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Number,
             imeAction = ImeAction.Done
         ),
-        keyboardActions = KeyboardActions(onDone = { apply() }),
-        trailingIcon = { ApplyCheckIcon(!applied, ::apply) },
+        keyboardActions = KeyboardActions(
+            onDone = {
+                focusManager.clearFocus()
+                keyboard?.hide()
+            }
+        ),
         modifier = modifier
     )
 }

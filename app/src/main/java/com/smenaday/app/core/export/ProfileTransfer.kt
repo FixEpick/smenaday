@@ -1,7 +1,6 @@
 package com.smenaday.app.core.export
 
 import android.content.Context
-import android.util.Base64
 import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.database.entity.DayOverrideEntity
 import com.smenaday.app.core.database.entity.NoteEntity
@@ -14,11 +13,7 @@ import com.smenaday.app.core.domain.DateTimeConverters
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.time.YearMonth
-import java.util.zip.GZIPInputStream
-import java.util.zip.GZIPOutputStream
 
 /** Результат импорта профиля. */
 sealed interface ImportResult {
@@ -44,15 +39,6 @@ object ProfileTransfer {
         encodeDefaults = true
     }
 
-    /** Компактный JSON для QR-payload — меньше байт до сжатия. */
-    private val compactJson = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
-
-    /** Максимальная длина Base64-payload для QR (чтобы кодировался надёжно). */
-    private const val QR_PAYLOAD_LIMIT = 1000
-
     // ---------- Export ----------
 
     /** JSON профиля для записи в файл. */
@@ -65,8 +51,8 @@ object ProfileTransfer {
 
     /**
      * Сжатый Base64-payload для QR-кода. null — данных слишком много для QR.
-     * В QR попадают только overrides начиная с текущего месяца —
-     * исторические больничные/отпуска не нужны для переноса графика.
+     * В QR попадают только настройки, типы смен, цикл и overrides начиная
+     * с текущего месяца — исторические больничные/отпуска не нужны для переноса.
      */
     suspend fun exportQrPayload(context: Context): String? {
         val db = AppDatabase.getInstance(context)
@@ -76,32 +62,14 @@ object ProfileTransfer {
             YearMonth.now().atDay(1)
         )
         val transfer = buildTransfer(db, profile, overridesFromUtc = monthStartUtc)
-        val raw = compactJson.encodeToString(
-            ProfileExport.serializer(), transfer
-        ).toByteArray(Charsets.UTF_8)
-        val compressed = ByteArrayOutputStream().use { bos ->
-            GZIPOutputStream(bos).use { it.write(raw) }
-            bos.toByteArray()
-        }
-        val payload = Base64.encodeToString(compressed, Base64.NO_WRAP)
-        return payload.takeIf { it.length <= QR_PAYLOAD_LIMIT }
+        return ProfileQrCodec.encode(transfer)
     }
 
     /**
      * Обратное преобразование: Base64+GZIP payload из QR -> JSON-строка профиля.
-     * null — payload не распознан.
+     * Поддерживает компактный и старый (полный JSON) форматы. null — не распознан.
      */
-    fun decodeQrPayload(payload: String): String? {
-        return try {
-            val compressed = Base64.decode(payload.trim(), Base64.NO_WRAP)
-            val raw = GZIPInputStream(ByteArrayInputStream(compressed)).use {
-                it.readBytes()
-            }
-            String(raw, Charsets.UTF_8)
-        } catch (t: Throwable) {
-            null
-        }
-    }
+    fun decodeQrPayload(payload: String): String? = ProfileQrCodec.decode(payload)
 
     /**
      * Полный бэкап ВСЕЙ базы данных (все профили + все таблицы:

@@ -59,6 +59,8 @@ fun CycleBuilder(
     enabled: Boolean = true
 ) {
     var editingIndex by remember { mutableIntStateOf(-1) }
+    // true — открыт диалог выбора типа для нового дня (кнопка «+ День»)
+    var addingNew by remember { mutableStateOf(false) }
 
     FlowRow(
         modifier = modifier
@@ -81,25 +83,8 @@ fun CycleBuilder(
             )
         }
         if (enabled) {
-            // Кнопка добавления дня
-            Card(
-                onClick = { onDaysChange(days + ShiftCategory.OFF) },
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_day))
-                    Text(
-                        stringResource(R.string.add_day),
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-            }
+            // Кнопка добавления дня: сначала спрашиваем тип дня
+            AddDayCard(onClick = { addingNew = true })
         }
     }
 
@@ -112,6 +97,40 @@ fun CycleBuilder(
             },
             onDismiss = { editingIndex = -1 }
         )
+    }
+
+    // Новый день добавляется сразу с выбранным типом (без лишнего клика)
+    if (addingNew) {
+        CategoryPickerDialog(
+            current = null,
+            onSelect = { cat ->
+                onDaysChange(days + cat)
+                addingNew = false
+            },
+            onDismiss = { addingNew = false }
+        )
+    }
+}
+
+@Composable
+private fun AddDayCard(onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        ),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_day))
+            Text(
+                stringResource(R.string.add_day),
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
     }
 }
 
@@ -173,7 +192,7 @@ private fun CycleDayChip(
 
 @Composable
 private fun CategoryPickerDialog(
-    current: ShiftCategory,
+    current: ShiftCategory?,
     onSelect: (ShiftCategory) -> Unit,
     onDismiss: () -> Unit
 ) {
