@@ -151,6 +151,9 @@ internal fun MonthHeader(yearMonth: YearMonth) {
 private val CELL_SPACING = 3.dp
 private val CELL_SHAPE = RoundedCornerShape(10.dp)
 
+/** Толщина обводки «сегодня»: яркая и заметная в обеих темах. */
+private val TODAY_BORDER_WIDTH = 3.dp
+
 /** Сетка одного месяца: дни недели + ячейки + легенда типов смен месяца. */
 @Composable
 internal fun MonthGrid(
@@ -339,7 +342,8 @@ private fun DayCellView(cell: DayCell, modifier: Modifier = Modifier, onClick: (
     }
     val background = when {
         !cell.inCurrentMonth -> Color.Transparent
-        cell.isToday -> MaterialTheme.colorScheme.primaryContainer
+        // «Сегодня» без своей заливки: фон как у обычного дня,
+        // выделяется только яркой обводкой (см. ниже)
         cell.effective != null && cell.effective.isWorking && categoryColor != null ->
             categoryColor.copy(alpha = 0.32f)
         cell.effective?.category == ShiftCategory.OFF ->
@@ -357,7 +361,6 @@ private fun DayCellView(cell: DayCell, modifier: Modifier = Modifier, onClick: (
         background.compositeOver(MaterialTheme.colorScheme.surface).luminance()
     } else 0f
     val textColor = when {
-        cell.isToday -> MaterialTheme.colorScheme.onPrimaryContainer
         !cell.inCurrentMonth -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
         isColoredShift -> if (cellLuminance > 0.45f) Color.Black else Color.White
         cell.isWeekend -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
@@ -370,11 +373,16 @@ private fun DayCellView(cell: DayCell, modifier: Modifier = Modifier, onClick: (
             .height(46.dp)
             .clip(CELL_SHAPE)
             .background(background)
-            .border(
-                width = if (cell.isToday) 1.5.dp else 0.dp,
-                color = if (cell.isToday) MaterialTheme.colorScheme.primary
-                else Color.Transparent,
-                shape = CELL_SHAPE
+            // «Сегодня» — только яркая обводка поверх фона (после clip/background),
+            // чтобы она не обрезалась и не перекрывалась выделением дня
+            .then(
+                if (cell.isToday) {
+                    Modifier.border(
+                        width = TODAY_BORDER_WIDTH,
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = CELL_SHAPE
+                    )
+                } else Modifier
             )
             .then(
                 if (cell.inCurrentMonth) {
