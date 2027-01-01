@@ -92,6 +92,7 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
     val sheetState by viewModel.daySheetState.collectAsState()
     val openDateRequest by viewModel.openDateRequest.collectAsState()
     val today by viewModel.today.collectAsState()
+    val activeSession by viewModel.activeSession.collectAsState()
     var showProfilesSheet by remember { mutableStateOf(false) }
 
     // Метка «Далее» с датой смены: «Далее (6 дек)»
@@ -354,6 +355,16 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                         modifier = Modifier.weight(1f)
                     )
                 }
+                // Таймер смены: старт / пауза / продолжение / завершение + отработанное время
+                ShiftTimerCard(
+                    session = activeSession,
+                    canStart = uiState.currentShift?.isWorking == true,
+                    onStart = viewModel::onSessionStart,
+                    onPause = viewModel::onSessionPause,
+                    onResume = viewModel::onSessionResume,
+                    onStop = viewModel::onSessionStop,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
                 // Смены профиля-оверлея (если наложение включено) — тот же двухстрочный формат
                 uiState.overlayName?.let { name ->
                     HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))

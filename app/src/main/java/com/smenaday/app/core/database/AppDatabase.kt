@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import com.smenaday.app.core.database.dao.ActiveSessionDao
 import com.smenaday.app.core.database.dao.DayOverrideDao
 import com.smenaday.app.core.database.dao.NoteDao
 import com.smenaday.app.core.database.dao.ProfileDao
@@ -12,6 +13,7 @@ import com.smenaday.app.core.database.dao.ProfileSettingsDao
 import com.smenaday.app.core.database.dao.ReminderDao
 import com.smenaday.app.core.database.dao.ShiftPatternDao
 import com.smenaday.app.core.database.dao.ShiftTypeDao
+import com.smenaday.app.core.database.entity.ActiveSessionEntity
 import com.smenaday.app.core.database.entity.DayOverrideEntity
 import com.smenaday.app.core.database.entity.NoteEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
@@ -28,9 +30,10 @@ import com.smenaday.app.core.database.entity.ShiftTypeEntity
         ShiftPatternEntity::class,
         DayOverrideEntity::class,
         NoteEntity::class,
-        ReminderEntity::class
+        ReminderEntity::class,
+        ActiveSessionEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -43,6 +46,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun dayOverrideDao(): DayOverrideDao
     abstract fun noteDao(): NoteDao
     abstract fun reminderDao(): ReminderDao
+    abstract fun activeSessionDao(): ActiveSessionDao
 
     companion object {
         @Volatile
@@ -56,7 +60,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "smenaday.db"
                 ).addMigrations(
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                    MIGRATION_6_7, MIGRATION_7_8
+                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9
                 ).build().also { INSTANCE = it }
             }
         }
@@ -147,6 +151,26 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE shift_types ADD COLUMN defaultBreakMinutes INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE day_overrides ADD COLUMN breakMinutes INTEGER")
+            }
+        }
+
+        /** v8 → v9: активная сессия таймера смены (clock-in / pause / clock-out). */
+        internal val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `active_session` (" +
+                        "`id` INTEGER NOT NULL, `profileId` INTEGER NOT NULL, " +
+                        "`shiftTypeId` INTEGER, `dateUtc` INTEGER NOT NULL, " +
+                        "`startedAt` INTEGER NOT NULL, `pausedAt` INTEGER, " +
+                        "`pausedTotalMs` INTEGER NOT NULL, `plannedEndAt` INTEGER, " +
+                        "PRIMARY KEY(`id`), " +
+                        "FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_active_session_profileId` " +
+                        "ON `active_session` (`profileId`)"
+                )
             }
         }
     }

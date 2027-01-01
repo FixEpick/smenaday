@@ -18,6 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,11 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import java.time.LocalDate
 import com.smenaday.app.R
+import com.smenaday.app.core.util.DurationFormatter
 import com.smenaday.app.ui.feature.calendar.CalendarScreen
 import com.smenaday.app.ui.feature.calendar.CalendarViewModel
 import com.smenaday.app.ui.feature.onboarding.OnboardingScreen
@@ -88,6 +92,22 @@ fun MainScreen(
     val financeGuard = remember { FinanceLeaveGuard() }
     var pendingLeave by remember { mutableStateOf<(() -> Unit)?>(null) }
 
+    // Итог завершённой смены из таймера на карточке «Сегодня»
+    val snackbarHostState = remember { SnackbarHostState() }
+    val sessionSummary by viewModel.sessionSummary.collectAsState()
+    sessionSummary?.let { summary ->
+        val context = LocalContext.current
+        val message = stringResource(
+            R.string.session_stop_summary,
+            DurationFormatter.formatShort(context, summary.workedMinutes),
+            DurationFormatter.formatShort(context, summary.breakMinutes.toLong())
+        )
+        LaunchedEffect(summary) {
+            snackbarHostState.showSnackbar(message)
+            viewModel.consumeSessionSummary()
+        }
+    }
+
     // Выход с экрана настроек: с несохранёнными правками — через диалог
     fun leaveSettings(action: () -> Unit) {
         if (financeGuard.isDirty) pendingLeave = action else action()
@@ -134,6 +154,7 @@ fun MainScreen(
     )
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             MainBottomBar(
                 selectedTab = selectedTab,

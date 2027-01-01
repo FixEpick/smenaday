@@ -19,7 +19,11 @@ object NotificationHelper {
 
     const val CHANNEL_ALARMS = "shift_alarms"
     const val CHANNEL_REMINDERS = "reminders"
+
+    /** Канал ongoing-уведомления таймера смены (без звука и без всплывания). */
+    const val CHANNEL_SESSION = "shift_session"
     private const val NOTIF_ID_ALARM = 1001
+    private const val NOTIF_ID_CLOCK_OUT = 1003
     private const val NOTIF_ID_REMINDER_BASE = 2000
 
     fun ensureChannels(context: Context) {
@@ -38,9 +42,16 @@ object NotificationHelper {
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply { description = context.getString(R.string.notif_channel_reminders_desc) }
         )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_SESSION,
+                context.getString(R.string.notif_channel_session),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply { description = context.getString(R.string.notif_channel_session_desc) }
+        )
     }
 
-    private fun openAppIntent(context: Context): PendingIntent =
+    internal fun openAppIntent(context: Context): PendingIntent =
         PendingIntent.getActivity(
             context, 0,
             Intent(context, MainActivity::class.java).apply {
@@ -90,6 +101,25 @@ object NotificationHelper {
         try {
             NotificationManagerCompat.from(context)
                 .notify((NOTIF_ID_REMINDER_BASE + reminderId).toInt(), notification)
+        } catch (e: SecurityException) {
+            // Разрешение отозвано между проверкой и отправкой
+        }
+    }
+
+    /** Напоминание «смена идёт дольше плана» (алерт clock-out). */
+    fun showClockOutReminder(context: Context) {
+        ensureChannels(context)
+        if (!notificationsGranted(context)) return
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(context.getString(R.string.notif_clock_out_title))
+            .setContentText(context.getString(R.string.notif_clock_out_text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent(context))
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIF_ID_CLOCK_OUT, notification)
         } catch (e: SecurityException) {
             // Разрешение отозвано между проверкой и отправкой
         }

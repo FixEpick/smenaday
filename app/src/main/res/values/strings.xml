@@ -396,4 +396,20 @@
         <item quantity="many">%1$d смен</item>
         <item quantity="other">%1$d смены</item>
     </plurals>
+
+    <!-- Таймер смены (clock-in / пауза / clock-out) -->
+    <string name="timer_start">Старт</string>
+    <string name="timer_pause">Пауза</string>
+    <string name="timer_resume">Продолжить</string>
+    <string name="timer_stop">Завершить</string>
+    <string name="timer_elapsed_label">Отработано: %1$s</string>
+    <string name="timer_paused">На паузе</string>
+    <string name="session_stop_summary">Смена завершена: %1$s, перерыв %2$s</string>
+    <string name="notif_channel_session">Таймер смены</string>
+    <string name="notif_channel_session_desc">Текущая смена в уведомлении</string>
+    <string name="notif_session_title">Смена идёт</string>
+    <string name="notif_session_since">Начало: %1$s</string>
+    <string name="notif_session_paused">На паузе · %1$s</string>
+    <string name="notif_clock_out_title">Смена идёт дольше плана</string>
+    <string name="notif_clock_out_text">Не забудьте завершить смену в приложении</string>
 </resources>

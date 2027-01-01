@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.smenaday.app.core.reminder.ReminderScheduler
+import com.smenaday.app.core.timer.TimeTrackRepository
 import com.smenaday.app.widget.WidgetScheduler
 import kotlinx.coroutines.runBlocking
 
@@ -29,6 +30,8 @@ class BootReceiver : BroadcastReceiver() {
                 runBlocking {
                     AlarmScheduler.scheduleNextAlarm(appContext)
                     ReminderScheduler.scheduleAll(appContext)
+                    // Активная смена таймера: уведомление и напоминание clock-out
+                    TimeTrackRepository(appContext).restore()
                     WidgetScheduler.ensurePeriodic(appContext)
                     WidgetScheduler.scheduleNow(appContext)
                     WidgetScheduler.scheduleDailyRefresh(appContext)

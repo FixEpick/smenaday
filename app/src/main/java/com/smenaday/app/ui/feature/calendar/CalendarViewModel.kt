@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.smenaday.app.core.alarm.AlarmScheduler
 import com.smenaday.app.core.database.AppDatabase
+import com.smenaday.app.core.database.entity.ActiveSessionEntity
 import com.smenaday.app.core.database.entity.DayOverrideEntity
 import com.smenaday.app.core.database.entity.NoteEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
@@ -39,6 +40,8 @@ import com.smenaday.app.core.model.domain.Reminder
 import com.smenaday.app.core.model.domain.ShiftPattern
 import com.smenaday.app.core.model.domain.ShiftType
 import com.smenaday.app.core.reminder.ReminderScheduler
+import com.smenaday.app.core.timer.SessionStopResult
+import com.smenaday.app.core.timer.TimeTrackRepository
 import com.smenaday.app.widget.WidgetScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -416,6 +419,44 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     fun setCurrentMonth(yearMonth: YearMonth) {
         currentMonth.value = yearMonth
+    }
+
+    // ---------- Таймер смены (clock-in / пауза / clock-out) ----------
+
+    private val timeTrackRepository = TimeTrackRepository(application)
+
+    /** Активная сессия таймера; null — смена не идёт. */
+    val activeSession: StateFlow<ActiveSessionEntity?> = timeTrackRepository
+        .observeActiveSession()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Итог завершённой смены для snackbar (сбрасывается через [consumeSessionSummary]). */
+    private val _sessionSummary = MutableStateFlow<SessionStopResult?>(null)
+    val sessionSummary: StateFlow<SessionStopResult?> = _sessionSummary
+
+    fun onSessionStart() {
+        viewModelScope.launch { timeTrackRepository.start() }
+    }
+
+    fun onSessionPause() {
+        viewModelScope.launch { timeTrackRepository.pause() }
+    }
+
+    fun onSessionResume() {
+        viewModelScope.launch { timeTrackRepository.resume() }
+    }
+
+    fun onSessionStop() {
+        viewModelScope.launch {
+            val result = timeTrackRepository.stop() ?: return@launch
+            _sessionSummary.value = result
+            // В day_override попали фактические время и перерыв — обновляем календарь
+            refreshToday()
+        }
+    }
+
+    fun consumeSessionSummary() {
+        _sessionSummary.value = null
     }
 
     fun selectToday() {

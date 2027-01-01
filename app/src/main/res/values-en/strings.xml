@@ -395,4 +395,20 @@
         <item quantity="one">%1$d shift</item>
         <item quantity="other">%1$d shifts</item>
     </plurals>
+
+    <!-- Shift timer (clock-in / pause / clock-out) -->
+    <string name="timer_start">Start</string>
+    <string name="timer_pause">Pause</string>
+    <string name="timer_resume">Resume</string>
+    <string name="timer_stop">Finish</string>
+    <string name="timer_elapsed_label">Worked: %1$s</string>
+    <string name="timer_paused">Paused</string>
+    <string name="session_stop_summary">Shift finished: %1$s, break %2$s</string>
+    <string name="notif_channel_session">Shift timer</string>
+    <string name="notif_channel_session_desc">Ongoing shift in the notification</string>
+    <string name="notif_session_title">Shift in progress</string>
+    <string name="notif_session_since">Started: %1$s</string>
+    <string name="notif_session_paused">Paused · %1$s</string>
+    <string name="notif_clock_out_title">Shift is running longer than planned</string>
+    <string name="notif_clock_out_text">Don\'t forget to finish the shift in the app</string>
 </resources>

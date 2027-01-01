@@ -240,6 +240,38 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate8To9_createsActiveSessionTable() {
+        // v8: таблицы активной сессии таймера смены ещё нет
+        helper.createDatabase(TEST_DB, 8).apply {
+            execSQL(
+                "INSERT INTO profiles (id, externalId, name, isOwn, color, createdAt, updatedAt, deviceId) " +
+                    "VALUES (1, 'ext', 'Test', 1, '#FF0000', 0, 0, 'dev')"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB, 9, true, AppDatabase.MIGRATION_8_9
+        )
+
+        db.query("SELECT COUNT(*) FROM active_session").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        db.execSQL(
+            "INSERT INTO active_session " +
+                "(id, profileId, shiftTypeId, dateUtc, startedAt, pausedAt, pausedTotalMs, plannedEndAt) " +
+                "VALUES (1, 1, NULL, 0, 1000, NULL, 0, NULL)"
+        )
+        db.query("SELECT startedAt, pausedTotalMs FROM active_session WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(1000L, c.getLong(0))
+            assertEquals(0L, c.getLong(1))
+        }
+        db.close()
+    }
+
+    @Test
     fun migrate2To3_addsPayModeColumnsWithDefaults() {
         helper.createDatabase(TEST_DB, 2).apply {
             execSQL(

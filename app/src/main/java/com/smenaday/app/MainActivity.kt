@@ -27,6 +27,7 @@ import com.smenaday.app.core.datastore.ThemeMode
 import com.smenaday.app.core.datastore.UiSettings
 import com.smenaday.app.core.datastore.UiSettingsRepository
 import com.smenaday.app.core.reminder.ReminderScheduler
+import com.smenaday.app.core.timer.TimeTrackRepository
 import com.smenaday.app.ui.navigation.MainScreen
 import com.smenaday.app.core.updater.UpdateChecker
 import com.smenaday.app.widget.WidgetScheduler
@@ -94,6 +95,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             AlarmScheduler.scheduleNextAlarm(this@MainActivity)
             ReminderScheduler.scheduleAll(this@MainActivity)
+            // Активная смена таймера: возвращаем уведомление и напоминание clock-out
+            TimeTrackRepository(this@MainActivity).restore()
             WidgetScheduler.ensurePeriodic(this@MainActivity)
             WidgetScheduler.scheduleNow(this@MainActivity)
             WidgetScheduler.scheduleDailyRefresh(this@MainActivity)
