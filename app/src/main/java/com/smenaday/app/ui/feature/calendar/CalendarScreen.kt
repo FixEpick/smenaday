@@ -93,7 +93,10 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
     val openDateRequest by viewModel.openDateRequest.collectAsState()
     val today by viewModel.today.collectAsState()
     val activeSession by viewModel.activeSession.collectAsState()
+    val multiSelect by viewModel.multiSelect.collectAsState()
+    val selectedDates by viewModel.selectedDates.collectAsState()
     var showProfilesSheet by remember { mutableStateOf(false) }
+    var showApplyTypeDialog by remember { mutableStateOf(false) }
 
     // Метка «Далее» с датой смены: «Далее (6 дек)»
     val appLocale = LocalConfiguration.current.locales[0]
@@ -187,7 +190,7 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
             val clamped = monthIndex.coerceIn(0, MONTH_COUNT - 1)
             listState.scrollToItem(clamped * 2)
             viewModel.setCurrentMonth(targetMonth)
-            viewModel.onDayClick(date)
+            viewModel.openDaySheet(date)
             viewModel.consumeOpenDateRequest()
         }
     }
@@ -305,7 +308,7 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                     .fillMaxWidth()
                     .clickable {
                         // Шторка текущего дня, а не даты старта графика
-                        viewModel.onDayClick(today)
+                        viewModel.openDaySheet(today)
                     }
                     .testTag("today_shift_card")
                     .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -406,29 +409,57 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                 Text(stringResource(R.string.loading))
             }
         } else {
-            // Вертикальный список месяцев: -36 … +18 от текущего
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                repeat(MONTH_COUNT) { index ->
-                    val yearMonth = baseMonth.plusMonths((index - MONTHS_PAST).toLong())
-                    // Стабильный ключ: год * 12 + месяц (не зависит от позиции в списке)
-                    val monthKey = yearMonth.year * 12 + yearMonth.monthValue
-                    stickyHeader(key = "month_header_$monthKey") {
-                        MonthHeader(yearMonth)
-                    }
-                    item(key = "month_grid_$monthKey") {
-                        MonthGrid(
-                            yearMonth = yearMonth,
-                            cache = cache!!,
-                            overlay = overlayCache,
-                            viewModel = viewModel,
-                            today = today
-                        )
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Вертикальный список месяцев: -36 … +18 от текущего
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    repeat(MONTH_COUNT) { index ->
+                        val yearMonth = baseMonth.plusMonths((index - MONTHS_PAST).toLong())
+                        // Стабильный ключ: год * 12 + месяц (не зависит от позиции в списке)
+                        val monthKey = yearMonth.year * 12 + yearMonth.monthValue
+                        stickyHeader(key = "month_header_$monthKey") {
+                            MonthHeader(yearMonth)
+                        }
+                        item(key = "month_grid_$monthKey") {
+                            MonthGrid(
+                                yearMonth = yearMonth,
+                                cache = cache!!,
+                                overlay = overlayCache,
+                                viewModel = viewModel,
+                                today = today,
+                                selectedDates = selectedDates
+                            )
+                        }
                     }
                 }
+                // Нижняя панель режима мультивыбора дней (long-press по ячейке)
+                if (multiSelect) {
+                    DaySelectionBar(
+                        selectedCount = selectedDates.size,
+                        onApplyType = { showApplyTypeDialog = true },
+                        onClear = viewModel::onClearSelectedEntries,
+                        onDone = viewModel::onSelectionDone,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
+        }
+    }
+
+    // Диалог выбора типа для массового применения к выбранным дням
+    if (showApplyTypeDialog) {
+        cache?.let { c ->
+            ShiftTypePickerDialog(
+                shiftTypes = c.shiftTypes,
+                selectedCount = selectedDates.size,
+                onPick = { shiftTypeId ->
+                    viewModel.onApplyTypeToSelection(shiftTypeId)
+                    showApplyTypeDialog = false
+                },
+                onDismiss = { showApplyTypeDialog = false }
+            )
         }
     }
 

@@ -17,6 +17,8 @@ import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.datastore.UiSettingsRepository
 import com.smenaday.app.core.datastore.activeProfileFlow
 import com.smenaday.app.core.domain.CurrentShiftResolver
+import com.smenaday.app.core.domain.CopyDayTarget
+import com.smenaday.app.core.domain.DayCopyHelper
 import com.smenaday.app.core.domain.StatsCalculator
 import com.smenaday.app.core.domain.StatsPeriod
 import com.smenaday.app.core.domain.DateTimeConverters
@@ -72,7 +74,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     private val db = AppDatabase.getInstance(application)
     private val uiSettingsRepository = UiSettingsRepository(application)
-    private val dayEntryStore = DayEntryStore(db.dayEntryDao())
+    private val dayEntryStore = DayEntryStore(db)
 
     // ---------- Текущая дата ----------
 
@@ -149,6 +151,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     /** Переключить активный профиль. */
     fun setActiveProfile(profileId: Long) {
+        onSelectionDone()
         viewModelScope.launch {
             uiSettingsRepository.setActiveProfileId(profileId)
         }
@@ -313,6 +316,16 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     /** Выбранный для Bottom Sheet день (null — sheet закрыт). */
     private val selectedDay = MutableStateFlow<LocalDate?>(null)
 
+    // ---------- Мультивыбор дней (long-press по ячейке) ----------
+
+    /** Активен ли режим мультивыбора (нижняя панель с действиями). */
+    private val _multiSelect = MutableStateFlow(false)
+    val multiSelect: StateFlow<Boolean> = _multiSelect
+
+    /** Даты, выбранные в режиме мультивыбора. */
+    private val _selectedDates = MutableStateFlow<Set<LocalDate>>(emptySet())
+    val selectedDates: StateFlow<Set<LocalDate>> = _selectedDates
+
     val daySheetState: StateFlow<DaySheetState?> = combine(
         selectedDay, cache, remindersFlow, settingsFlow
     ) { date, c, reminders, settings ->
@@ -420,12 +433,95 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     // ---------- Bottom Sheet: выбор дня и обработчики ----------
 
+    /** Тап по дню: в режиме мультивыбора — переключить выбор, иначе открыть шторку. */
     fun onDayClick(date: LocalDate) {
+        if (_multiSelect.value) toggleSelectedDate(date) else selectedDay.value = date
+    }
+
+    /** Долгое нажатие по ячейке: вход в режим мультивыбора и выбор этого дня. */
+    fun onDayLongClick(date: LocalDate) {
+        _multiSelect.value = true
+        _selectedDates.update { it + date }
+    }
+
+    /** Явное открытие шторки дня (выходит из режима мультивыбора, если он активен). */
+    fun openDaySheet(date: LocalDate) {
+        if (_multiSelect.value) onSelectionDone()
         selectedDay.value = date
     }
 
     fun onSheetDismiss() {
         selectedDay.value = null
+    }
+
+    private fun toggleSelectedDate(date: LocalDate) {
+        _selectedDates.update { selected ->
+            if (date in selected) selected - date else selected + date
+        }
+    }
+
+    /** «Готово»: выход из режима мультивыбора. */
+    fun onSelectionDone() {
+        _multiSelect.value = false
+        _selectedDates.value = emptySet()
+    }
+
+    /** «Применить тип»: на каждую выбранную дату — один слот этого типа (время по умолчанию). */
+    fun onApplyTypeToSelection(shiftTypeId: Long) {
+        val dates = _selectedDates.value
+        if (dates.isEmpty()) return
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            val dateUtcs = dates.map { DateTimeConverters.localDateToUtcMillis(it) }
+            dayEntryStore.applyShiftType(c.profile.id, dateUtcs, shiftTypeId)
+            rescheduleAlarms()
+        }
+    }
+
+    /** «Очистить»: удалить записи на выбранных датах — дни вернутся к циклу. */
+    fun onClearSelectedEntries() {
+        val dates = _selectedDates.value
+        if (dates.isEmpty()) return
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            val dateUtcs = dates.map { DateTimeConverters.localDateToUtcMillis(it) }
+            dayEntryStore.clearDates(c.profile.id, dateUtcs)
+            rescheduleAlarms()
+        }
+    }
+
+    /**
+     * «Копировать на…»: все слоты дня [date] (записи day_entries либо
+     * материализованный цикл) переносятся на даты по режиму [target].
+     * Записи на целевых датах заменяются в одной транзакции.
+     */
+    fun onCopyDay(
+        date: LocalDate,
+        target: CopyDayTarget,
+        from: LocalDate? = null,
+        to: LocalDate? = null
+    ) {
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            val targets = DayCopyHelper.targetDates(date, target, from, to)
+            if (targets.isEmpty()) return@launch
+            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+            val sourceEntries = c.overrides.filter { it.dateUtc == dateUtc }
+            val slots = DayCopyHelper.slotsToCopy(
+                profileId = c.profile.id,
+                sourceEntries = sourceEntries,
+                plan = dayPlan(c, date),
+                shiftTypes = c.shiftTypes
+            )
+            if (slots.isEmpty()) return@launch
+            val entriesByDate = targets.associate { targetDate ->
+                DateTimeConverters.localDateToUtcMillis(targetDate) to
+                    DayCopyHelper.materialize(slots, targetDate).map { it.toNewEntity() }
+            }
+            dayEntryStore.replaceDates(c.profile.id, entriesByDate)
+            selectedDay.value = null
+            rescheduleAlarms()
+        }
     }
 
     // ---------- Deep link из виджета ----------

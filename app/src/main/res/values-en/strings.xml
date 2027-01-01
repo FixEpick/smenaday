@@ -144,6 +144,22 @@
     <string name="next_month">Next month</string>
     <string name="delete_note">Delete note</string>
 
+    <!-- Copy day -->
+    <string name="copy_day_action">Copy to…</string>
+    <string name="copy_day_title">Copy day</string>
+    <string name="copy_next_7_days">Next 7 days</string>
+    <string name="copy_this_week">This week (Mon–Sun)</string>
+    <string name="copy_date_range">Date range</string>
+    <string name="copy_range_from">From: %1$s</string>
+    <string name="copy_range_to">To: %1$s</string>
+    <string name="copy_days_count">Will copy to %1$d day(s)</string>
+
+    <!-- Calendar multi-select -->
+    <string name="selection_selected_count">Selected days: %1$d</string>
+    <string name="selection_apply_type">Apply type…</string>
+    <string name="selection_clear">Clear</string>
+    <string name="apply_type_title">Apply type</string>
+
     <!-- Shift categories -->
     <string name="cat_day">Day</string>
     <string name="cat_night">Night</string>

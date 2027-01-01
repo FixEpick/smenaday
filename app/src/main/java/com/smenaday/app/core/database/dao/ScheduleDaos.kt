@@ -16,6 +16,9 @@ interface DayEntryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(entry: DayEntryEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(entries: List<DayEntryEntity>)
+
     @Update
     suspend fun update(entry: DayEntryEntity)
 
@@ -46,6 +49,10 @@ interface DayEntryDao {
 
     @Query("DELETE FROM day_entries WHERE profileId = :profileId AND dateUtc = :dateUtc")
     suspend fun deleteByDate(profileId: Long, dateUtc: Long)
+
+    /** Удалить слоты сразу на нескольких датах (батч для копирования/мультивыбора). */
+    @Query("DELETE FROM day_entries WHERE profileId = :profileId AND dateUtc IN (:dates)")
+    suspend fun deleteByDates(profileId: Long, dates: List<Long>)
 
     @Query("DELETE FROM day_entries")
     suspend fun deleteAll()

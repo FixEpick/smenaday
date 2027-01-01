@@ -143,6 +143,22 @@
     <string name="next_month">Следующий месяц</string>
     <string name="delete_note">Удалить заметку</string>
 
+    <!-- Copy day -->
+    <string name="copy_day_action">Копировать на…</string>
+    <string name="copy_day_title">Копировать день</string>
+    <string name="copy_next_7_days">Следующие 7 дней</string>
+    <string name="copy_this_week">Эта неделя (пн–вс)</string>
+    <string name="copy_date_range">Диапазон дат</string>
+    <string name="copy_range_from">С: %1$s</string>
+    <string name="copy_range_to">По: %1$s</string>
+    <string name="copy_days_count">Будет скопировано на %1$d дн.</string>
+
+    <!-- Calendar multi-select -->
+    <string name="selection_selected_count">Выбрано дней: %1$d</string>
+    <string name="selection_apply_type">Применить тип…</string>
+    <string name="selection_clear">Очистить</string>
+    <string name="apply_type_title">Применить тип</string>
+
     <!-- Shift categories -->
     <string name="cat_day">День</string>
     <string name="cat_night">Ночь</string>

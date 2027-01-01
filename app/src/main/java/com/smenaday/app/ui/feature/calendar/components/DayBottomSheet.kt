@@ -7,8 +7,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -70,40 +72,19 @@ fun DayBottomSheet(
     val date = state.date
     var showNoteDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
+    var showCopyDialog by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.95f)
-                .imePadding()
-                .clearFocusOnTap()
-                .padding(horizontal = 16.dp)
-        ) {
-            val scrollState = rememberScrollState()
-            LaunchedEffect(date) { scrollState.scrollTo(0) }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(scrollState)
-                    .padding(bottom = 16.dp)
-            ) {
-                AnimatedVisibility(
-                    visible = true,
-                    enter = fadeIn(animationSpec = tween(300)) +
-                        slideInVertically(animationSpec = tween(300)) { it / 4 }
-                ) {
-                    Column {
-                        SheetHeader(state, date)
-                        SlotsSection(state, shiftTypes, date, viewModel)
-                        NotesSection(state, viewModel) { showNoteDialog = true }
-                        RemindersSection(state, viewModel) { showReminderDialog = true }
-                    }
-                }
-            }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            SheetBottomButtons(state, date, viewModel, onDismiss)
-        }
+        SheetContent(
+            state = state,
+            shiftTypes = shiftTypes,
+            date = date,
+            viewModel = viewModel,
+            onDismiss = onDismiss,
+            onNoteAdd = { showNoteDialog = true },
+            onReminderAdd = { showReminderDialog = true },
+            onCopyClick = { showCopyDialog = true }
+        )
     }
 
     if (showNoteDialog) {
@@ -111,6 +92,72 @@ fun DayBottomSheet(
     }
     if (showReminderDialog) {
         ReminderDialogHost(date, viewModel) { showReminderDialog = false }
+    }
+    if (showCopyDialog) {
+        CopyDayDialog(
+            sourceDate = date,
+            onCopy = { target, from, to ->
+                viewModel.onCopyDay(date, target, from, to)
+                showCopyDialog = false
+            },
+            onDismiss = { showCopyDialog = false }
+        )
+    }
+}
+
+/** Содержимое шторки дня: шапка, слоты, заметки, напоминания и нижние кнопки. */
+@Composable
+private fun SheetContent(
+    state: DaySheetState,
+    shiftTypes: List<ShiftType>,
+    date: LocalDate,
+    viewModel: CalendarViewModel,
+    onDismiss: () -> Unit,
+    onNoteAdd: () -> Unit,
+    onReminderAdd: () -> Unit,
+    onCopyClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.95f)
+            .imePadding()
+            .clearFocusOnTap()
+            .padding(horizontal = 16.dp)
+    ) {
+        val scrollState = rememberScrollState()
+        LaunchedEffect(date) { scrollState.scrollTo(0) }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(scrollState)
+                .padding(bottom = 16.dp)
+        ) {
+            AnimatedVisibility(
+                visible = true,
+                enter = fadeIn(animationSpec = tween(300)) +
+                    slideInVertically(animationSpec = tween(300)) { it / 4 }
+            ) {
+                Column {
+                    SheetHeader(state, date)
+                    SlotsSection(state, shiftTypes, date, viewModel)
+                    NotesSection(state, viewModel, onNoteAdd)
+                    RemindersSection(state, viewModel, onReminderAdd)
+                }
+            }
+        }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        OutlinedButton(
+            onClick = onCopyClick,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = stringResource(R.string.copy_day_action),
+                textAlign = TextAlign.Center
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        SheetBottomButtons(state, date, viewModel, onDismiss)
     }
 }
 
