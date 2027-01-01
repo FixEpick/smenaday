@@ -62,6 +62,7 @@ private class ShiftTypeEditorState(type: ShiftTypeEntity, fallbackName: String) 
     var payAmount by mutableStateOf(initialPayAmountText(type.payAmount))
     var salaryDerived by mutableStateOf(type.isSalaryDerived)
     var fullNightShift by mutableStateOf(type.isFullNightShift)
+    var defaultBreakMinutes by mutableStateOf(if (type.defaultBreakMinutes > 0) type.defaultBreakMinutes.toString() else "")
 }
 
 /**
@@ -100,7 +101,8 @@ internal fun EditShiftTypeDialog(
                             state.payAmount.toDoubleOrNull()
                         },
                         isSalaryDerived = state.salaryDerived,
-                        isFullNightShift = state.fullNightShift
+                        isFullNightShift = state.fullNightShift,
+                        defaultBreakMinutes = state.defaultBreakMinutes.toIntOrNull() ?: 0
                     )
                 )
             }) { Text(stringResource(R.string.save)) }
@@ -142,6 +144,17 @@ private fun ShiftTypeEditorBody(
             onSalaryDerivedChange = { state.salaryDerived = it },
             derivedPrice = derivedPrice
         )
+        // Перерыв по умолчанию (для рабочих категорий)
+        if (type.category in WORKING_CATEGORIES) {
+            OutlinedTextField(
+                value = state.defaultBreakMinutes,
+                onValueChange = { state.defaultBreakMinutes = it.filter { c -> c.isDigit() } },
+                label = { Text(stringResource(R.string.default_break_minutes)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         // Полная ночная смена — только для рабочих категорий
         if (type.category in WORKING_CATEGORIES) {
             Row(

@@ -14,6 +14,7 @@ import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.R
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.datastore.UiSettingsRepository
+import com.smenaday.app.core.datastore.activeProfileFlow
 import com.smenaday.app.core.domain.CurrentShiftResolver
 import com.smenaday.app.core.domain.StatsCalculator
 import com.smenaday.app.core.domain.StatsPeriod
@@ -200,7 +201,14 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private val profileFlow = db.profileDao().getAll().map { it.firstOrNull() }
+    private val profileFlow = activeProfileFlow(db.profileDao(), uiSettingsRepository)
+
+    /** Переключить активный профиль. */
+    fun setActiveProfile(profileId: Long) {
+        viewModelScope.launch {
+            uiSettingsRepository.setActiveProfileId(profileId)
+        }
+    }
 
     /** Все профили (свой + импортированные) — для шторки «Профили». */
     val profiles: StateFlow<List<Profile>> = db.profileDao().getAll()
@@ -453,11 +461,13 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         customStartTime: String?,
         customEndTime: String?,
         manualAlarmTime: String?,
-        customPayAmount: Double? = null
+        customPayAmount: Double? = null,
+        breakMinutes: Int? = null
     ) {
         val c = cache.value ?: return
         val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
         val existing = c.overrides.firstOrNull { it.dateUtc == dateUtc }
+        val resolvedBreak = breakMinutes ?: existing?.breakMinutes
         if (existing != null) {
             db.dayOverrideDao().update(
                 DayOverrideEntity(
@@ -468,7 +478,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     customStartTime = customStartTime,
                     customEndTime = customEndTime,
                     manualAlarmTime = manualAlarmTime,
-                    customPayAmount = customPayAmount
+                    customPayAmount = customPayAmount,
+                    breakMinutes = resolvedBreak
                 )
             )
         } else {
@@ -480,9 +491,37 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     customStartTime = customStartTime,
                     customEndTime = customEndTime,
                     manualAlarmTime = manualAlarmTime,
-                    customPayAmount = customPayAmount
+                    customPayAmount = customPayAmount,
+                    breakMinutes = resolvedBreak
                 )
             )
+        }
+    }
+
+    fun onBreakMinutesSet(date: LocalDate, breakMinutes: Int?) {
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+            val existing = c.overrides.firstOrNull { it.dateUtc == dateUtc }
+            val shiftTypeId = existing?.shiftTypeId
+                ?: c.shiftTypes.firstOrNull {
+                    it.category == ShiftCalculator.getEffectiveDay(
+                        c.profile.id, date, c.pattern, c.overrides, c.shiftTypes
+                    ).category
+                }?.id
+                ?: return@launch
+            val value = breakMinutes?.takeIf { it >= 0 }
+            if (value == null && existing?.breakMinutes == null) return@launch
+            upsertOverride(
+                date = date,
+                shiftTypeId = shiftTypeId,
+                customStartTime = existing?.customStartTime,
+                customEndTime = existing?.customEndTime,
+                manualAlarmTime = existing?.manualAlarmTime,
+                customPayAmount = existing?.customPayAmount,
+                breakMinutes = value
+            )
+            rescheduleAlarms()
         }
     }
 
@@ -867,7 +906,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
      * Возвращает байты PDF или null, если нет профиля/паттерна.
      */
     suspend fun exportMonthPdf(month: YearMonth): ByteArray? {
-        val profileEntity = db.profileDao().getAll().first().firstOrNull() ?: return null
+        val profileEntity = activeProfileFlow(db.profileDao(), uiSettingsRepository).first() ?: return null
         val patternEntity = db.shiftPatternDao()
             .getByProfileId(profileEntity.id).first() ?: return null
         val types = db.shiftTypeDao().getShiftTypes(profileEntity.id).first()
@@ -982,13 +1021,15 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         alarmMinutesBefore = alarmMinutesBefore, isPaid = isPaid,
         paidFixedPerDay = paidFixedPerDay,
         isFullNightShift = isFullNightShift,
-        isSalaryDerived = isSalaryDerived
+        isSalaryDerived = isSalaryDerived,
+        defaultBreakMinutes = defaultBreakMinutes
     )
 
     private fun DayOverrideEntity.toDomain() = DayOverride(
         id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
         customStartTime = customStartTime, customEndTime = customEndTime,
-        manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount
+        manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount,
+        breakMinutes = breakMinutes
     )
 
     private fun NoteEntity.toDomain() = Note(

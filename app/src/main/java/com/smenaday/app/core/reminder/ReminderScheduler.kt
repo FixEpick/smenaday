@@ -5,6 +5,8 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.smenaday.app.core.database.AppDatabase
+import com.smenaday.app.core.datastore.UiSettingsRepository
+import com.smenaday.app.core.datastore.activeProfileFlow
 import com.smenaday.app.core.domain.DateTimeConverters
 import kotlinx.coroutines.flow.first
 import java.time.LocalDateTime
@@ -21,7 +23,7 @@ object ReminderScheduler {
     suspend fun scheduleAll(context: Context) {
         val appContext = context.applicationContext
         val db = AppDatabase.getInstance(appContext)
-        val profile = db.profileDao().getAll().first().firstOrNull() ?: return
+        val profile = activeProfileFlow(db.profileDao(), UiSettingsRepository(appContext)).first() ?: return
         val reminders = db.reminderDao().getByProfileId(profile.id).first()
         val workManager = WorkManager.getInstance(appContext)
         val now = LocalDateTime.now()

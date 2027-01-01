@@ -22,7 +22,8 @@ data class EffectiveDay(
     val shiftTypeId: Long?,
     val startTime: LocalTime?,
     val endTime: LocalTime?,
-    val isOvernight: Boolean
+    val isOvernight: Boolean,
+    val breakMinutes: Int = 0
 ) {
     val isWorking: Boolean
         get() = category in WORKING_CATEGORIES && startTime != null && endTime != null
@@ -35,5 +36,14 @@ data class EffectiveDay(
         val end = endTime ?: return null
         val base = date.atTime(end)
         return if (isOvernight) base.plusDays(1) else base
+    }
+
+    /** Отработанные часы за вычетом перерыва (не меньше 0). */
+    fun workingHours(): Double {
+        val start = startTime ?: return 0.0
+        val end = endTime ?: return 0.0
+        val rawMinutes = java.time.Duration.between(start, end).toMinutes()
+        val netMinutes = (rawMinutes - breakMinutes).coerceAtLeast(0)
+        return netMinutes / 60.0
     }
 }

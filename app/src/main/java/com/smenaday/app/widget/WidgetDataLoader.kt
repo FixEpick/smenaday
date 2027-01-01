@@ -18,6 +18,8 @@ import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.core.model.domain.ProfileSettings
 import com.smenaday.app.core.model.domain.ShiftPattern
 import com.smenaday.app.core.model.domain.ShiftType
+import com.smenaday.app.core.datastore.UiSettingsRepository
+import com.smenaday.app.core.datastore.activeProfileFlow
 import kotlinx.coroutines.flow.first
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -70,7 +72,7 @@ internal object WidgetDataLoader {
         val appContext = context.applicationContext
         val db = AppDatabase.getInstance(appContext)
         return try {
-            val base = fetchBase(db) ?: return null
+            val base = fetchBase(db, appContext) ?: return null
             val now = LocalDateTime.now()
             val today = now.toLocalDate()
             val tomorrow = today.plusDays(1)
@@ -149,7 +151,7 @@ internal object WidgetDataLoader {
         val appContext = context.applicationContext
         val db = AppDatabase.getInstance(appContext)
         try {
-            val base = fetchBase(db) ?: return
+            val base = fetchBase(db, appContext) ?: return
             val (stats, categories) = computeStats(base, YearMonth.now())
             WidgetCache.write(
                 appContext, stats, categories,
@@ -169,7 +171,7 @@ internal object WidgetDataLoader {
         val appContext = context.applicationContext
         val db = AppDatabase.getInstance(appContext)
         return try {
-            val base = fetchBase(db) ?: return null
+            val base = fetchBase(db, appContext) ?: return null
             val today = LocalDate.now()
             for (offset in 0..14) {
                 val date = today.plusDays(offset.toLong())
@@ -195,8 +197,8 @@ internal object WidgetDataLoader {
 
     // ---------- internals ----------
 
-    private suspend fun fetchBase(db: AppDatabase): BaseData? {
-        val profileEntity = db.profileDao().getAll().first().firstOrNull()
+    private suspend fun fetchBase(db: AppDatabase, context: Context): BaseData? {
+        val profileEntity = activeProfileFlow(db.profileDao(), UiSettingsRepository(context)).first()
             ?: return null
         val patternEntity = db.shiftPatternDao().getByProfileId(profileEntity.id).first()
             ?: return null
@@ -275,12 +277,14 @@ internal object WidgetDataLoader {
         alarmMinutesBefore = alarmMinutesBefore, isPaid = isPaid,
         paidFixedPerDay = paidFixedPerDay,
         isFullNightShift = isFullNightShift,
-        isSalaryDerived = isSalaryDerived
+        isSalaryDerived = isSalaryDerived,
+        defaultBreakMinutes = defaultBreakMinutes
     )
 
     private fun DayOverrideEntity.toDomain() = DayOverride(
         id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
         customStartTime = customStartTime, customEndTime = customEndTime,
-        manualAlarmTime = manualAlarmTime
+        manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount,
+        breakMinutes = breakMinutes
     )
 }

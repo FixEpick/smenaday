@@ -48,7 +48,9 @@ class StatsCalculatorTest {
         payAmount: Double? = null,
         nightBonusType: NightBonusType = NightBonusType.NONE,
         nightBonusValue: Double? = null,
-        isPaid: Boolean = false
+        isPaid: Boolean = false,
+        defaultBreakMinutes: Int = 0,
+        isFullNightShift: Boolean = false
     ) = ShiftType(
         id = id,
         profileId = profileId,
@@ -64,7 +66,9 @@ class StatsCalculatorTest {
         nightBonusValue = nightBonusValue,
         alarmMinutesBefore = 0,
         isPaid = isPaid,
-        paidFixedPerDay = false
+        paidFixedPerDay = false,
+        defaultBreakMinutes = defaultBreakMinutes,
+        isFullNightShift = isFullNightShift
     )
 
     private fun pattern(cycleLength: Int, sequence: String) = ShiftPattern(
@@ -426,5 +430,35 @@ class StatsCalculatorTest {
         assertEquals(123_750.0, withOff.netPay, 0.001)
         // «На руки» уменьшилось ровно на стоимость одной смены
         assertEquals(8250.0, full.netPay - withOff.netPay, 0.001)
+    }
+
+    @Test
+    fun `breakMinutes reduces total hours and hourly pay but not night hours`() {
+        val nightShift = shiftType(
+            id = 1,
+            category = ShiftCategory.NIGHT,
+            start = "20:00",
+            end = "08:00",
+            payMethod = PayMethod.HOURLY,
+            payAmount = 100.0,
+            defaultBreakMinutes = 60,
+            isFullNightShift = true
+        )
+        val types = listOf(nightShift)
+        val pat = ShiftPattern(1, profileId, DateTimeConverters.localDateToUtcMillis(anchor), 1, "NIGHT")
+        val period = StatsPeriod(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 2))
+
+        val result = StatsCalculator.calculateStats(
+            period = period,
+            profile = profile(),
+            shiftTypes = types,
+            pattern = pat,
+            overrides = emptyList(),
+            settings = settings(taxPercent = 0.0)
+        )
+
+        assertEquals(11.0, result.totalHours, 0.001)
+        assertEquals(12.0, result.nightHours, 0.001)
+        assertEquals(1100.0, result.basePay, 0.001)
     }
 }

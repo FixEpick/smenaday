@@ -47,7 +47,7 @@ import com.smenaday.app.core.export.ImportResult
 import com.smenaday.app.core.export.ProfileTransfer
 import com.smenaday.app.core.sync.SyncManager
 
-enum class SettingsPage { MAIN, SHIFT_TYPES, SCHEDULE, FINANCE, DATA, PERMISSIONS, HELP, ABOUT }
+enum class SettingsPage { MAIN, SHIFT_TYPES, SCHEDULE, FINANCE, DATA, PERMISSIONS, HELP, ABOUT, PROFILES }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -288,6 +288,7 @@ fun SettingsScreen(
                             SettingsPage.PERMISSIONS -> stringResource(R.string.permissions_title)
                             SettingsPage.HELP -> stringResource(R.string.help_title)
                             SettingsPage.ABOUT -> stringResource(R.string.about_title)
+                            SettingsPage.PROFILES -> stringResource(R.string.profiles_title)
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -326,10 +327,11 @@ fun SettingsScreen(
                     onFinanceClick = { onPageChange(SettingsPage.FINANCE) },
                     onDataClick = { onPageChange(SettingsPage.DATA) },
                     onPermissionsClick = { onPageChange(SettingsPage.PERMISSIONS) },
-                    onProfileClick = { showProfileDialog = true },
+                    onProfilesClick = { onPageChange(SettingsPage.PROFILES) },
                     onHelpClick = { onPageChange(SettingsPage.HELP) },
                     onAboutClick = { onPageChange(SettingsPage.ABOUT) }
                 )
+                SettingsPage.PROFILES -> ProfilesContent(viewModel = viewModel)
                 SettingsPage.SHIFT_TYPES -> ShiftTypesContent(
                     shiftTypes = state.shiftTypes,
                     onUpdate = viewModel::updateShiftType,
@@ -480,7 +482,7 @@ private fun MainSettingsContent(
     onFinanceClick: () -> Unit,
     onDataClick: () -> Unit,
     onPermissionsClick: () -> Unit,
-    onProfileClick: () -> Unit,
+    onProfilesClick: () -> Unit,
     onHelpClick: () -> Unit,
     onAboutClick: () -> Unit
 ) {
@@ -505,9 +507,9 @@ private fun MainSettingsContent(
     // Профиль
     SettingsSection(stringResource(R.string.section_profile)) {
         SettingClickableRow(
-            title = stringResource(R.string.profile_name),
+            title = stringResource(R.string.profiles_title),
             value = state.profileName.ifEmpty { stringResource(R.string.not_set) },
-            onClick = onProfileClick
+            onClick = onProfilesClick
         )
     }
 

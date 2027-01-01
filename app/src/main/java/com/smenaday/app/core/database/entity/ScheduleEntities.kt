@@ -36,7 +36,9 @@ data class DayOverrideEntity(
     val customEndTime: String?,
     val manualAlarmTime: String?,
     /** Своя оплата за этот день (null — стандартная ставка типа смены). */
-    val customPayAmount: Double? = null
+    val customPayAmount: Double? = null,
+    /** Перерыв на этот день в минутах (null — брать defaultBreakMinutes из типа смены). */
+    val breakMinutes: Int? = null
 )
 
 @Entity(

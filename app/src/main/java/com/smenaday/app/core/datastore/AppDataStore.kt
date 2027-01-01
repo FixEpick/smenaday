@@ -22,7 +22,9 @@ data class UiSettings(
     val dynamicColor: Boolean = false,
     val language: AppLanguage = AppLanguage.SYSTEM,
     /** id профиля-оверлея в календаре; null — наложение выключено. */
-    val overlayProfileId: Long? = null
+    val overlayProfileId: Long? = null,
+    /** id активного профиля; null — берется первый существующий профиль. */
+    val activeProfileId: Long? = null
 )
 
 object UiSettingsKeys {
@@ -30,6 +32,7 @@ object UiSettingsKeys {
     val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
     val APP_LANGUAGE = stringPreferencesKey("app_language")
     val OVERLAY_PROFILE_ID = longPreferencesKey("overlay_profile_id")
+    val ACTIVE_PROFILE_ID = longPreferencesKey("active_profile_id")
 }
 
 class UiSettingsRepository(private val context: Context) {
@@ -43,7 +46,8 @@ class UiSettingsRepository(private val context: Context) {
             language = prefs[UiSettingsKeys.APP_LANGUAGE]
                 ?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() }
                 ?: AppLanguage.SYSTEM,
-            overlayProfileId = prefs[UiSettingsKeys.OVERLAY_PROFILE_ID]
+            overlayProfileId = prefs[UiSettingsKeys.OVERLAY_PROFILE_ID],
+            activeProfileId = prefs[UiSettingsKeys.ACTIVE_PROFILE_ID]
         )
     }
 
@@ -63,6 +67,13 @@ class UiSettingsRepository(private val context: Context) {
         context.dataStore.edit {
             if (profileId == null) it.remove(UiSettingsKeys.OVERLAY_PROFILE_ID)
             else it[UiSettingsKeys.OVERLAY_PROFILE_ID] = profileId
+        }
+    }
+
+    suspend fun setActiveProfileId(profileId: Long?) {
+        context.dataStore.edit {
+            if (profileId == null) it.remove(UiSettingsKeys.ACTIVE_PROFILE_ID)
+            else it[UiSettingsKeys.ACTIVE_PROFILE_ID] = profileId
         }
     }
 }

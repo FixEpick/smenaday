@@ -2,6 +2,8 @@ package com.smenaday.app.core.export
 
 import android.content.Context
 import com.smenaday.app.core.database.AppDatabase
+import com.smenaday.app.core.datastore.UiSettingsRepository
+import com.smenaday.app.core.datastore.activeProfileFlow
 import com.smenaday.app.core.database.entity.DayOverrideEntity
 import com.smenaday.app.core.database.entity.NoteEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
@@ -44,7 +46,7 @@ object ProfileTransfer {
     /** JSON профиля для записи в файл. */
     suspend fun exportJson(context: Context): String {
         val db = AppDatabase.getInstance(context)
-        val profile = db.profileDao().getAll().first().firstOrNull()
+        val profile = activeProfileFlow(db.profileDao(), UiSettingsRepository(context)).first()
             ?: throw IllegalStateException("No profile")
         return json.encodeToString(ProfileExport.serializer(), buildTransfer(db, profile))
     }
@@ -56,7 +58,7 @@ object ProfileTransfer {
      */
     suspend fun exportQrPayload(context: Context): String? {
         val db = AppDatabase.getInstance(context)
-        val profile = db.profileDao().getAll().first().firstOrNull()
+        val profile = activeProfileFlow(db.profileDao(), UiSettingsRepository(context)).first()
             ?: throw IllegalStateException("No profile")
         val monthStartUtc = DateTimeConverters.localDateToUtcMillis(
             YearMonth.now().atDay(1)
@@ -130,7 +132,8 @@ object ProfileTransfer {
                             isPaid = it.isPaid,
                             paidFixedPerDay = it.paidFixedPerDay,
                             isFullNightShift = it.isFullNightShift,
-                            isSalaryDerived = it.isSalaryDerived
+                            isSalaryDerived = it.isSalaryDerived,
+                            defaultBreakMinutes = it.defaultBreakMinutes
                         )
                     },
                     overrides = db.dayOverrideDao().getAllByProfile(pid).map {
@@ -141,7 +144,8 @@ object ProfileTransfer {
                             customStartTime = it.customStartTime,
                             customEndTime = it.customEndTime,
                             manualAlarmTime = it.manualAlarmTime,
-                            customPayAmount = it.customPayAmount
+                            customPayAmount = it.customPayAmount,
+                            breakMinutes = it.breakMinutes
                         )
                     },
                     notes = db.noteDao()
@@ -494,7 +498,8 @@ object ProfileTransfer {
                     isPaid = dto.isPaid,
                     paidFixedPerDay = dto.paidFixedPerDay,
                     isFullNightShift = dto.isFullNightShift,
-                    isSalaryDerived = dto.isSalaryDerived
+                    isSalaryDerived = dto.isSalaryDerived,
+                    defaultBreakMinutes = dto.defaultBreakMinutes
                 )
             )
         }
@@ -508,7 +513,8 @@ object ProfileTransfer {
                     customStartTime = o.customStartTime,
                     customEndTime = o.customEndTime,
                     manualAlarmTime = o.manualAlarmTime,
-                    customPayAmount = o.customPayAmount
+                    customPayAmount = o.customPayAmount,
+                    breakMinutes = o.breakMinutes
                 )
             )
         }
@@ -553,7 +559,8 @@ object ProfileTransfer {
         isPaid = isPaid,
         paidFixedPerDay = paidFixedPerDay,
         isFullNightShift = isFullNightShift,
-        isSalaryDerived = isSalaryDerived
+        isSalaryDerived = isSalaryDerived,
+        defaultBreakMinutes = defaultBreakMinutes
     )
 
     private fun DayOverrideEntity.toDto(typeIndex: Map<Long, Int>) = OverrideDto(
@@ -562,6 +569,7 @@ object ProfileTransfer {
         customStartTime = customStartTime,
         customEndTime = customEndTime,
         manualAlarmTime = manualAlarmTime,
-        customPayAmount = customPayAmount
+        customPayAmount = customPayAmount,
+        breakMinutes = breakMinutes
     )
 }

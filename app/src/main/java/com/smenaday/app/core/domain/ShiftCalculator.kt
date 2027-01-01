@@ -44,7 +44,8 @@ object ShiftCalculator {
                 shiftType = shiftType,
                 fallbackCategory = ShiftCategory.OFF,
                 customStartTime = override.customStartTime,
-                customEndTime = override.customEndTime
+                customEndTime = override.customEndTime,
+                overrideBreakMinutes = override.breakMinutes
             )
         }
 
@@ -62,7 +63,8 @@ object ShiftCalculator {
             shiftType = shiftType,
             fallbackCategory = category,
             customStartTime = null,
-            customEndTime = null
+            customEndTime = null,
+            overrideBreakMinutes = null
         )
     }
 
@@ -85,7 +87,8 @@ object ShiftCalculator {
         shiftType: ShiftType?,
         fallbackCategory: ShiftCategory,
         customStartTime: String?,
-        customEndTime: String?
+        customEndTime: String?,
+        overrideBreakMinutes: Int?
     ): EffectiveDay {
         if (shiftType == null) {
             return EffectiveDay(
@@ -94,19 +97,22 @@ object ShiftCalculator {
                 shiftTypeId = null,
                 startTime = null,
                 endTime = null,
-                isOvernight = false
+                isOvernight = false,
+                breakMinutes = 0
             )
         }
         val start = DateTimeConverters.parseTime(customStartTime ?: shiftType.defaultStartTime)
         val end = DateTimeConverters.parseTime(customEndTime ?: shiftType.defaultEndTime)
         val isOvernight = start != null && end != null && !end.isAfter(start)
+        val breakMinutes = overrideBreakMinutes ?: shiftType.defaultBreakMinutes
         return EffectiveDay(
             date = date,
             category = shiftType.category,
             shiftTypeId = shiftType.id,
             startTime = start,
             endTime = end,
-            isOvernight = isOvernight
+            isOvernight = isOvernight,
+            breakMinutes = breakMinutes
         )
     }
 

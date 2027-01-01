@@ -30,7 +30,7 @@ import com.smenaday.app.core.database.entity.ShiftTypeEntity
         NoteEntity::class,
         ReminderEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -56,7 +56,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "smenaday.db"
                 ).addMigrations(
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                    MIGRATION_6_7
+                    MIGRATION_6_7, MIGRATION_7_8
                 ).build().also { INSTANCE = it }
             }
         }
@@ -139,6 +139,14 @@ abstract class AppDatabase : RoomDatabase() {
                     "UPDATE shift_types SET isFullNightShift = 0 " +
                         "WHERE category != 'NIGHT' AND isFullNightShift = 1"
                 )
+            }
+        }
+
+        /** v7 → v8: перерывы (defaultBreakMinutes в shift_types и breakMinutes в day_overrides). */
+        internal val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE shift_types ADD COLUMN defaultBreakMinutes INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE day_overrides ADD COLUMN breakMinutes INTEGER")
             }
         }
     }

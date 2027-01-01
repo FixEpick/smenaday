@@ -19,6 +19,45 @@ import java.time.LocalDate
 class SeedRepository(private val db: AppDatabase) {
 
     /**
+     * Создает новый пустой профиль с дефолтными настройками, типами смен и дефолтным циклом 2/2.
+     */
+    suspend fun seedNewProfile(profileName: String): Long {
+        val profileId = db.profileDao().insert(
+            ProfileEntity(
+                externalId = "local-profile-${System.currentTimeMillis()}",
+                name = profileName.ifBlank { "New Profile" },
+                isOwn = true,
+                color = "#2196F3",
+                createdAt = System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis(),
+                deviceId = "local"
+            )
+        )
+        db.profileSettingsDao().insert(
+            ProfileSettingsEntity(
+                profileId = profileId,
+                currencySymbol = "₽",
+                taxPercent = 13.0,
+                taxDisplayMode = TaxDisplayMode.NET,
+                hourPrecision = HourPrecision.MIN,
+                nightIntervalStart = "22:00",
+                nightIntervalEnd = "06:00"
+            )
+        )
+        seedShiftTypes(profileId)
+        db.shiftPatternDao().insert(
+            ShiftPatternEntity(
+                profileId = profileId,
+                anchorDateUtc = DateTimeConverters.localDateToUtcMillis(LocalDate.now()),
+                cycleLength = 4,
+                sequence = "${ShiftCategory.DAY.name},${ShiftCategory.DAY.name},${ShiftCategory.OFF.name},${ShiftCategory.OFF.name}",
+                startDateUtc = 0L
+            )
+        )
+        return profileId
+    }
+
+    /**
      * Сидирование (вызывается только при пустой БД — после онбординга).
      * @param cycleStartIndex индекс дня цикла, который является «сегодня» (0-based).
      * Якорь сдвигается в прошлое: anchor = опорная дата - cycleStartIndex,

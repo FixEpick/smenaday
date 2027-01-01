@@ -49,6 +49,7 @@
     <string name="section_about">О приложении</string>
     <string name="save">Сохранить</string>
     <string name="cancel">Отмена</string>
+    <string name="delete">Удалить</string>
     <string name="apply">Применить</string>
     <string name="applied">Применено</string>
     <string name="saved_toast">Сохранено</string>
@@ -282,6 +283,14 @@
     <string name="qr_too_large">Слишком много данных для QR-кода.\n\nПожалуйста, используйте передачу по Wi-Fi или «Экспорт профиля» в файл.</string>
     <string name="qr_hint">Отсканируйте код в приложении «СменаДэй» на другом устройстве</string>
     <string name="profiles_title">Профили</string>
+    <string name="profile_active">Активный</string>
+    <string name="create_profile">Создать профиль</string>
+    <string name="create_profile_title">Новый профиль</string>
+    <string name="cant_delete_last_profile">Нельзя удалить единственный профиль</string>
+    <string name="delete_profile_confirm">Удалить профиль «%1$s»?</string>
+    <string name="default_break_minutes">Перерыв по умолчанию, мин</string>
+    <string name="break_minutes">Перерыв, мин</string>
+    <string name="break_minutes_placeholder">По умолчанию (%1$d мин.)</string>
     <string name="profile_main">Основной профиль</string>
     <string name="show_in_calendar">Показывать в календаре</string>
 

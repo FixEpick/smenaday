@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.smenaday.app.core.database.AppDatabase
+import com.smenaday.app.core.datastore.UiSettingsRepository
+import com.smenaday.app.core.datastore.activeProfileFlow
 import com.smenaday.app.core.domain.DateTimeConverters
 import com.smenaday.app.core.domain.ShiftCalculator
 import com.smenaday.app.core.model.domain.ShiftPattern
@@ -43,7 +45,7 @@ object AlarmScheduler {
     private suspend fun scheduleNextAlarmInternal(appContext: Context) {
         val db = AppDatabase.getInstance(appContext)
 
-        val profile = db.profileDao().getAll().first().firstOrNull() ?: run {
+        val profile = activeProfileFlow(db.profileDao(), UiSettingsRepository(appContext)).first() ?: run {
             cancelAlarm(appContext)
             return
         }
@@ -174,13 +176,15 @@ object AlarmScheduler {
         alarmMinutesBefore = alarmMinutesBefore, isPaid = isPaid,
         paidFixedPerDay = paidFixedPerDay,
         isFullNightShift = isFullNightShift,
-        isSalaryDerived = isSalaryDerived
+        isSalaryDerived = isSalaryDerived,
+        defaultBreakMinutes = defaultBreakMinutes
     )
 
     private fun com.smenaday.app.core.database.entity.DayOverrideEntity.toDomain() =
         com.smenaday.app.core.model.domain.DayOverride(
             id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
             customStartTime = customStartTime, customEndTime = customEndTime,
-            manualAlarmTime = manualAlarmTime
+            manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount,
+            breakMinutes = breakMinutes
         )
 }

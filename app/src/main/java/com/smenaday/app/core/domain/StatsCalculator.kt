@@ -142,7 +142,9 @@ object StatsCalculator {
                     totalShifts++
                     val start = effective.startDateTime()!!
                     val end = effective.endDateTime()!!
-                    val hours = Duration.between(start, end).toMinutes() / 60.0
+                    val rawMinutes = Duration.between(start, end).toMinutes()
+                    val grossHours = rawMinutes / 60.0
+                    val hours = (rawMinutes - effective.breakMinutes).coerceAtLeast(0) / 60.0
                     totalHours += hours
 
                     // Переработка: только ручные «Подработки» (PART_TIME) поверх
@@ -160,12 +162,12 @@ object StatsCalculator {
                     //  - иначе — только пересечение с ночным интервалом (22:00–06:00).
                     // Оба варианта взаимоисключающие — одни и те же часы
                     // не могут попасть в ночные дважды. Больше отработанных
-                    // часов смена дать не может, поэтому результат ограничен hours.
+                    // часов смена дать не может, поэтому результат ограничен grossHours.
                     val shiftNightHours = if (shiftType.isFullNightShift) {
-                        hours
+                        grossHours
                     } else {
                         nightOverlapHours(start, end, nightStart, nightEnd)
-                    }.coerceIn(0.0, hours)
+                    }.coerceIn(0.0, grossHours)
                     nightHours += shiftNightHours
 
                     val inSalary = monthlyFixed && shiftType.id in salaryTypeIds

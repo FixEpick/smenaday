@@ -30,6 +30,8 @@ import com.smenaday.app.ui.theme.ShiftColors
 import com.smenaday.app.ui.util.monthTitle
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.toColorInt
+import com.smenaday.app.core.datastore.UiSettingsRepository
+import com.smenaday.app.core.datastore.activeProfileFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -91,11 +93,12 @@ data class StatsUiState(
 class StatsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
+    private val uiSettingsRepository = UiSettingsRepository(application)
 
     private val selectedMonth = MutableStateFlow(YearMonth.now())
     private val selectedMode = MutableStateFlow(StatsMode.MONTH)
 
-    private val profileFlow = db.profileDao().getAll().map { it.firstOrNull() }
+    private val profileFlow = activeProfileFlow(db.profileDao(), uiSettingsRepository)
 
     private val settingsFlow = profileFlow.flatMapLatest { p ->
         if (p == null) flowOf(null)
@@ -484,12 +487,14 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         alarmMinutesBefore = alarmMinutesBefore, isPaid = isPaid,
         paidFixedPerDay = paidFixedPerDay,
         isFullNightShift = isFullNightShift,
-        isSalaryDerived = isSalaryDerived
+        isSalaryDerived = isSalaryDerived,
+        defaultBreakMinutes = defaultBreakMinutes
     )
 
     private fun DayOverrideEntity.toDomain() = DayOverride(
         id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
         customStartTime = customStartTime, customEndTime = customEndTime,
-        manualAlarmTime = manualAlarmTime
+        manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount,
+        breakMinutes = breakMinutes
     )
 }

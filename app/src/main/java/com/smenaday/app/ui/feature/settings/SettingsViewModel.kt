@@ -11,10 +11,14 @@ import com.smenaday.app.core.datastore.LocaleReloader
 import com.smenaday.app.core.datastore.ThemeMode
 import com.smenaday.app.core.datastore.UiSettings
 import com.smenaday.app.core.datastore.UiSettingsRepository
+import com.smenaday.app.core.datastore.activeProfileFlow
+import com.smenaday.app.core.datastore.onProfileDeleted
 import com.smenaday.app.core.backup.BackupManager
 import com.smenaday.app.core.backup.BackupSettings
 import com.smenaday.app.core.alarm.AlarmScheduler
+import com.smenaday.app.widget.WidgetDataLoader
 import com.smenaday.app.core.database.AppDatabase
+import com.smenaday.app.core.database.SeedRepository
 import com.smenaday.app.core.database.entity.DayOverrideEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
@@ -94,7 +98,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val db = AppDatabase.getInstance(application)
     private val uiSettingsRepository = UiSettingsRepository(application)
 
-    private val profileFlow = db.profileDao().getAll().map { it.firstOrNull() }
+    private val profileFlow = activeProfileFlow(db.profileDao(), uiSettingsRepository)
 
     private val settingsFlow = profileFlow.flatMapLatest { p ->
         if (p == null) flowOf(null)
@@ -112,6 +116,50 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     private val uiSettingsFlow = uiSettingsRepository.settings
+
+    val profiles: StateFlow<List<Profile>> = db.profileDao().getAll()
+        .map { list -> list.map { it.toDomain() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeProfileId: StateFlow<Long?> = uiSettingsFlow
+        .map { it.activeProfileId }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    fun setActiveProfile(profileId: Long) {
+        viewModelScope.launch {
+            uiSettingsRepository.setActiveProfileId(profileId)
+            refreshSchedulers()
+        }
+    }
+
+    fun createEmptyProfile(name: String) {
+        viewModelScope.launch {
+            val seedRepo = SeedRepository(db)
+            val newId = seedRepo.seedNewProfile(name)
+            uiSettingsRepository.setActiveProfileId(newId)
+            refreshSchedulers()
+        }
+    }
+
+    fun deleteProfile(profileId: Long) {
+        viewModelScope.launch {
+            val allProfiles = db.profileDao().getAll().first()
+            if (allProfiles.size <= 1) return@launch
+            onProfileDeleted(profileId, db.profileDao(), uiSettingsRepository)
+            val target = allProfiles.find { it.id == profileId }
+            if (target != null) {
+                db.profileDao().delete(target)
+                refreshSchedulers()
+            }
+        }
+    }
+
+    private suspend fun refreshSchedulers() {
+        val app = getApplication<Application>()
+        AlarmScheduler.scheduleNextAlarm(app)
+        ReminderScheduler.scheduleAll(app)
+        runCatching { WidgetDataLoader.refreshStatsCache(app) }
+    }
 
     val uiState: StateFlow<SettingsUiState> = combine(
         uiSettingsFlow, profileFlow, settingsFlow, shiftTypesFlow, patternFlow
@@ -343,13 +391,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         alarmMinutesBefore = alarmMinutesBefore, isPaid = isPaid,
         paidFixedPerDay = paidFixedPerDay,
         isFullNightShift = isFullNightShift,
-        isSalaryDerived = isSalaryDerived
+        isSalaryDerived = isSalaryDerived,
+        defaultBreakMinutes = defaultBreakMinutes
     )
 
     private fun DayOverrideEntity.toDomain() = DayOverride(
         id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
         customStartTime = customStartTime, customEndTime = customEndTime,
-        manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount
+        manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount,
+        breakMinutes = breakMinutes
     )
 
     // ---------- Updates ----------
@@ -396,6 +446,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val profile = profileFlow.first() ?: return@launch
             if (name.isBlank()) return@launch
+            db.profileDao().update(profile.copy(name = name.trim()))
+        }
+    }
+
+    fun updateProfileName(profileId: Long, name: String) {
+        viewModelScope.launch {
+            if (name.isBlank()) return@launch
+            val profile = db.profileDao().getById(profileId).first() ?: return@launch
             db.profileDao().update(profile.copy(name = name.trim()))
         }
     }

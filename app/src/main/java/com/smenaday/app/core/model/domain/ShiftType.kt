@@ -23,7 +23,9 @@ data class ShiftType(
     /** Считать всю смену ночной (все часы идут в ночные). */
     val isFullNightShift: Boolean = false,
     /** Цена смены считается от оклада за месяц. */
-    val isSalaryDerived: Boolean = false
+    val isSalaryDerived: Boolean = false,
+    /** Перерыв по умолчанию для данного типа смены, в минутах. */
+    val defaultBreakMinutes: Int = 0
 )
 
 data class ShiftPattern(

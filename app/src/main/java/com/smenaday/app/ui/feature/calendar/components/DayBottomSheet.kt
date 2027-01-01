@@ -361,6 +361,64 @@ fun DayBottomSheet(
                 )
             }
 
+            // Перерыв в этот день (для рабочих смен)
+            if (isWorking) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                var breakText by remember(state.override?.breakMinutes, date) {
+                    mutableStateOf(state.override?.breakMinutes?.toString() ?: "")
+                }
+                val defaultBreak = selectedShiftType?.defaultBreakMinutes ?: 0
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        stringResource(R.string.break_minutes),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (state.override?.breakMinutes != null) {
+                        TextButton(onClick = {
+                            breakText = ""
+                            viewModel.onBreakMinutesSet(date, null)
+                        }) {
+                            Text(stringResource(R.string.remove))
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = breakText,
+                    onValueChange = {
+                        breakText = it.filter { c -> c.isDigit() }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = {
+                        Text(stringResource(R.string.break_minutes_placeholder, defaultBreak))
+                    },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                    ),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                        onDone = {
+                            viewModel.onBreakMinutesSet(date, breakText.toIntOrNull())
+                        }
+                    ),
+                    trailingIcon = {
+                        IconButton(onClick = {
+                            viewModel.onBreakMinutesSet(date, breakText.toIntOrNull())
+                        }) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = stringResource(R.string.apply),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                )
+            }
+
             // Будильник
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             Row(

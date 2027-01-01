@@ -74,7 +74,8 @@ data class ShiftTypeDto(
     val isPaid: Boolean,
     val paidFixedPerDay: Boolean,
     val isFullNightShift: Boolean = false,
-    val isSalaryDerived: Boolean = false
+    val isSalaryDerived: Boolean = false,
+    val defaultBreakMinutes: Int = 0
 )
 
 @Serializable
@@ -85,7 +86,8 @@ data class OverrideDto(
     val customStartTime: String?,
     val customEndTime: String?,
     val manualAlarmTime: String?,
-    val customPayAmount: Double? = null
+    val customPayAmount: Double? = null,
+    val breakMinutes: Int? = null
 )
 
 // ---------- Полный бэкап БД (все таблицы, все профили) ----------
@@ -153,7 +155,8 @@ data class BackupShiftTypeDto(
     val isPaid: Boolean,
     val paidFixedPerDay: Boolean,
     val isFullNightShift: Boolean = false,
-    val isSalaryDerived: Boolean = false
+    val isSalaryDerived: Boolean = false,
+    val defaultBreakMinutes: Int = 0
 )
 
 @Serializable
@@ -164,7 +167,8 @@ data class BackupOverrideDto(
     val customStartTime: String?,
     val customEndTime: String?,
     val manualAlarmTime: String?,
-    val customPayAmount: Double? = null
+    val customPayAmount: Double? = null,
+    val breakMinutes: Int? = null
 )
 
 @Serializable
