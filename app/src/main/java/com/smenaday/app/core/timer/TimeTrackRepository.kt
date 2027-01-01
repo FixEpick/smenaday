@@ -59,6 +59,8 @@ class TimeTrackRepository(context: Context) {
         db.activeSessionDao().upsert(session)
         SessionNotifier.show(appContext, session)
         ClockOutReminder.schedule(appContext, session.plannedEndAt)
+        // Активная сессия изменилась — обновляем виджет (кнопка «Завершить»)
+        WidgetScheduler.scheduleNow(appContext)
         return true
     }
 

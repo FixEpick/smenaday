@@ -224,6 +224,10 @@
     <string name="widget_hours_unit">ч</string>
     <string name="widget_no_data">Нет данных</string>
     <string name="widget_upcoming">Ближайшие смены</string>
+    <string name="widget_hours_today">Сегодня %1$s ч</string>
+    <string name="widget_hours_week">Неделя %1$s ч</string>
+    <string name="widget_action_start">Старт</string>
+    <string name="widget_action_stop">Завершить</string>
     <string name="widget_desc_small">Смена — компактный (2×1)</string>
     <string name="widget_desc_medium">Смена — средний (4×2)</string>
     <string name="widget_desc_large">Смена — большой (4×3)</string>

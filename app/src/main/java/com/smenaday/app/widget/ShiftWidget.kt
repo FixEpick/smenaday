@@ -14,7 +14,9 @@ import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -313,24 +315,32 @@ class ShiftWidget : GlanceAppWidget() {
                 GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "${context.getString(R.string.widget_stat_hours)} " +
-                        "$hoursInt/${normHours.roundToInt()} " +
-                        context.getString(R.string.widget_hours_unit),
-                    style = TextStyle(
-                        fontSize = 11.sp,
-                        color = GlanceTheme.colors.onSurfaceVariant
-                    ),
-                    modifier = GlanceModifier.defaultWeight(),
-                    maxLines = 1
-                )
-                Text(
-                    text = "$percent%",
-                    style = TextStyle(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = GlanceTheme.colors.primary
+                Column(GlanceModifier.defaultWeight()) {
+                    Text(
+                        text = hoursSummary(context, data),
+                        style = TextStyle(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = GlanceTheme.colors.onSurface
+                        ),
+                        maxLines = 1
                     )
+                    Text(
+                        text = "${context.getString(R.string.widget_stat_hours)} " +
+                            "$hoursInt/${normHours.roundToInt()} " +
+                            context.getString(R.string.widget_hours_unit) +
+                            " · $percent%",
+                        style = TextStyle(
+                            fontSize = 9.sp,
+                            color = GlanceTheme.colors.onSurfaceVariant
+                        ),
+                        maxLines = 1
+                    )
+                }
+                Spacer(GlanceModifier.width(6.dp))
+                SessionActionButton(
+                    context = context,
+                    activeSession = data.hasActiveSession
                 )
             }
             Spacer(GlanceModifier.height(4.dp))
@@ -389,8 +399,29 @@ class ShiftWidget : GlanceAppWidget() {
             }
             Spacer(GlanceModifier.height(8.dp))
 
-            // Блок статистики месяца
+            // Блок статистики месяца + быстрое действие таймера
             Block(GlanceModifier.fillMaxWidth()) {
+                Row(
+                    GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = hoursSummary(context, data),
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = GlanceTheme.colors.onSurface
+                        ),
+                        modifier = GlanceModifier.defaultWeight(),
+                        maxLines = 1
+                    )
+                    Spacer(GlanceModifier.width(6.dp))
+                    SessionActionButton(
+                        context = context,
+                        activeSession = data.hasActiveSession
+                    )
+                }
+                Spacer(GlanceModifier.height(6.dp))
                 if (stats != null) {
                     MonthProgressRow(context, data, stats)
                     Spacer(GlanceModifier.height(6.dp))
@@ -442,6 +473,54 @@ class ShiftWidget : GlanceAppWidget() {
                     }
                 }
             }
+        }
+    }
+
+    /** Кнопка быстрого clock-in/out: «Старт» или «Завершить». */
+    @Composable
+    private fun SessionActionButton(
+        context: Context,
+        activeSession: Boolean,
+        modifier: GlanceModifier = GlanceModifier
+    ) {
+        val action = if (activeSession) {
+            SessionQuickActionCallback.ACTION_STOP
+        } else {
+            SessionQuickActionCallback.ACTION_START
+        }
+        val label = context.getString(
+            if (activeSession) R.string.widget_action_stop else R.string.widget_action_start
+        )
+        val background = if (activeSession) {
+            GlanceTheme.colors.error
+        } else {
+            GlanceTheme.colors.primary
+        }
+        val foreground = if (activeSession) {
+            GlanceTheme.colors.onError
+        } else {
+            GlanceTheme.colors.onPrimary
+        }
+        Box(
+            modifier
+                .background(background)
+                .cornerRadius(8.dp)
+                .clickable(
+                    actionRunCallback<SessionQuickActionCallback>(
+                        actionParametersOf(SessionQuickActionCallback.PARAM_ACTION to action)
+                    )
+                )
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = label,
+                style = TextStyle(
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = foreground
+                ),
+                maxLines = 1
+            )
         }
     }
 
@@ -670,6 +749,18 @@ class ShiftWidget : GlanceAppWidget() {
         val rounded = kotlin.math.round(value).toLong()
         val grouped = String.format(Locale.US, "%,d", rounded).replace(',', ' ')
         return "$grouped $currency"
+    }
+
+    /** "Сегодня 6 ч · Неделя 32 ч" — часы с учётом перерывов. */
+    private fun hoursSummary(context: Context, data: WidgetData): String =
+        context.getString(R.string.widget_hours_today, formatHours(data.hoursToday)) +
+            " · " +
+            context.getString(R.string.widget_hours_week, formatHours(data.hoursWeek))
+
+    /** Часы без лишнего ".0": 6.0 → "6", 6.5 → "6,5". */
+    private fun formatHours(value: Double): String {
+        val text = String.format(Locale.getDefault(), "%.1f", value)
+        return text.trimEnd('0').trimEnd('.', ',')
     }
 
     private fun categoryLabel(context: Context, category: ShiftCategory): String {

@@ -47,7 +47,13 @@ internal data class WidgetData(
     val month: YearMonth,
     val stats: StatsResult?,
     val categoryStats: List<CategoryStat>,
-    val currency: String
+    val currency: String,
+    /** Отработанные часы за сегодняшний день с учётом перерыва. */
+    val hoursToday: Double,
+    /** Отработанные часы за текущую неделю (пн–вс) с учётом перерывов. */
+    val hoursWeek: Double,
+    /** Идёт ли сейчас активная сессия таймера (для подписи кнопки). */
+    val hasActiveSession: Boolean
 )
 
 /** Базовые данные профиля для расчётов виджета. */
@@ -102,13 +108,17 @@ internal object WidgetDataLoader {
                 )
             }.filter { it.second?.isWorking == true }.take(3)
 
+            val effectiveToday = ShiftCalculator.getEffectiveDay(
+                base.profile.id, today, base.pattern, base.overrides, base.shiftTypes
+            )
+            val effectiveTomorrow = ShiftCalculator.getEffectiveDay(
+                base.profile.id, tomorrow, base.pattern, base.overrides, base.shiftTypes
+            )
+            val activeSession = db.activeSessionDao().get() != null
+
             WidgetData(
-                today = ShiftCalculator.getEffectiveDay(
-                    base.profile.id, today, base.pattern, base.overrides, base.shiftTypes
-                ),
-                tomorrow = ShiftCalculator.getEffectiveDay(
-                    base.profile.id, tomorrow, base.pattern, base.overrides, base.shiftTypes
-                ),
+                today = effectiveToday,
+                tomorrow = effectiveTomorrow,
                 week = week,
                 upcoming = upcoming,
                 shiftTypes = base.shiftTypes,
@@ -117,7 +127,10 @@ internal object WidgetDataLoader {
                 month = YearMonth.from(today),
                 stats = stats,
                 categoryStats = categoryStats,
-                currency = currency
+                currency = currency,
+                hoursToday = effectiveDayHours(effectiveToday),
+                hoursWeek = weekHours(week),
+                hasActiveSession = activeSession
             )
         } catch (t: Throwable) {
             android.util.Log.e("ShiftWidget", "loadData failed", t)
@@ -288,3 +301,25 @@ internal object WidgetDataLoader {
         breakMinutes = breakMinutes
     )
 }
+
+private const val MINUTES_PER_HOUR = 60.0
+
+/**
+ * Часы дня за вычетом перерыва. Считается по фактическим датам начала/конца,
+ * поэтому ночные смены (end ≤ start) учитываются корректно — так же, как в StatsCalculator.
+ */
+internal fun effectiveDayHours(day: EffectiveDay?): Double {
+    val working = day?.takeIf { it.isWorking }
+    val start = working?.startDateTime()
+    val end = working?.endDateTime()
+    return if (working != null && start != null && end != null) {
+        val rawMinutes = java.time.Duration.between(start, end).toMinutes()
+        (rawMinutes - working.breakMinutes).coerceAtLeast(0L) / MINUTES_PER_HOUR
+    } else {
+        0.0
+    }
+}
+
+/** Сумма часов за список дней (неделя) с учётом перерывов. */
+internal fun weekHours(week: List<Pair<LocalDate, EffectiveDay>>): Double =
+    week.sumOf { (_, day) -> effectiveDayHours(day) }

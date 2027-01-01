@@ -225,6 +225,10 @@
     <string name="widget_hours_unit">h</string>
     <string name="widget_no_data">No data</string>
     <string name="widget_upcoming">Upcoming shifts</string>
+    <string name="widget_hours_today">Today %1$s h</string>
+    <string name="widget_hours_week">Week %1$s h</string>
+    <string name="widget_action_start">Start</string>
+    <string name="widget_action_stop">Finish</string>
     <string name="widget_desc_small">Shift — compact (2×1)</string>
     <string name="widget_desc_medium">Shift — medium (4×2)</string>
     <string name="widget_desc_large">Shift — large (4×3)</string>
