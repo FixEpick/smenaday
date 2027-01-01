@@ -22,3 +22,4 @@ keystore.b64
 
 # Local agent/IDE artifacts
 /.artifacts/
+.fast-agent/
