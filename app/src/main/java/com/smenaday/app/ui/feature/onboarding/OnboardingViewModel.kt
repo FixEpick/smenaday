@@ -21,23 +21,89 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/**
+ * Шаблоны циклов для онбординга и настроек графика.
+ *
+ * [cycle] — последовательность категорий дней, начиная с первого дня цикла;
+ * длина цикла = `cycle.size` (проверяется в `SchedulePresetTest`).
+ * Пресеты используют только DAY/NIGHT/OFF: время смены (в т.ч. 24ч для «суток»)
+ * задаётся в типах смен, а не в шаблоне.
+ */
 enum class SchedulePreset(val cycle: List<ShiftCategory>) {
+    /**
+     * Сутки через трое (1/3): 24ч смена + 3 выходных. Цикл 4 дня.
+     * Для 24ч пользователь выставляет время в типе смены «День».
+     */
     ONE_ON_THREE_OFF(listOf(
         ShiftCategory.DAY,
         ShiftCategory.OFF, ShiftCategory.OFF, ShiftCategory.OFF
     )),
+
+    /** 2 через 2: 2 дня + 2 выходных. Цикл 4 дня. */
     TWO_ON_TWO_OFF(listOf(ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.OFF, ShiftCategory.OFF)),
+
+    /** День, ночь, 2 выходных. Цикл 4 дня. */
     DAY_NIGHT_TWO_OFF(listOf(
         ShiftCategory.DAY, ShiftCategory.NIGHT, ShiftCategory.OFF, ShiftCategory.OFF
     )),
+
+    /** 3 через 3: 3 дня + 3 выходных. Цикл 6 дней. */
     THREE_ON_THREE_OFF(listOf(
         ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.DAY,
         ShiftCategory.OFF, ShiftCategory.OFF, ShiftCategory.OFF
     )),
+
+    /** 5 через 2: 5 дней + 2 выходных. Цикл 7 дней. */
     FIVE_ON_TWO_OFF(listOf(
         ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.DAY,
         ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.OFF, ShiftCategory.OFF
     )),
+
+    /** 6 через 1: 6 дней + 1 выходной. Цикл 7 дней. */
+    SIX_ON_ONE_OFF(listOf(
+        ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.DAY,
+        ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.OFF
+    )),
+
+    /**
+     * 2-2-3 (типичный 12ч-цикл): 2 дня, 2 ночи, 3 выходных.
+     * Цикл 7 дней (длина = 2 + 2 + 3).
+     */
+    TWO_TWO_THREE_OFF(listOf(
+        ShiftCategory.DAY, ShiftCategory.DAY,
+        ShiftCategory.NIGHT, ShiftCategory.NIGHT,
+        ShiftCategory.OFF, ShiftCategory.OFF, ShiftCategory.OFF
+    )),
+
+    /**
+     * Pitman-подобный (2-2-4): 2 дня, 2 ночи, 4 выходных.
+     * Цикл 8 дней.
+     */
+    PITMAN_TWO_TWO_FOUR(listOf(
+        ShiftCategory.DAY, ShiftCategory.DAY,
+        ShiftCategory.NIGHT, ShiftCategory.NIGHT,
+        ShiftCategory.OFF, ShiftCategory.OFF, ShiftCategory.OFF, ShiftCategory.OFF
+    )),
+
+    /**
+     * DuPont-подобный упрощённый 28-дневный ротационный график:
+     * 4 ночи → 3 вых → 3 дня → 1 вых → 3 дня → 3 вых → 4 ночи → 7 вых.
+     * Итого 28 дней: 14 смен (8 ночных + 6 дневных) и 14 выходных.
+     * Упрощение: время смен берётся из типов смен «Ночь»/«День».
+     */
+    DUPONT_28(listOf(
+        ShiftCategory.NIGHT, ShiftCategory.NIGHT, ShiftCategory.NIGHT, ShiftCategory.NIGHT,
+        ShiftCategory.OFF, ShiftCategory.OFF, ShiftCategory.OFF,
+        ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.DAY,
+        ShiftCategory.OFF,
+        ShiftCategory.DAY, ShiftCategory.DAY, ShiftCategory.DAY,
+        ShiftCategory.OFF, ShiftCategory.OFF, ShiftCategory.OFF,
+        ShiftCategory.NIGHT, ShiftCategory.NIGHT, ShiftCategory.NIGHT, ShiftCategory.NIGHT,
+        ShiftCategory.OFF, ShiftCategory.OFF, ShiftCategory.OFF, ShiftCategory.OFF,
+        ShiftCategory.OFF, ShiftCategory.OFF, ShiftCategory.OFF
+    )),
+
+    /** Свой цикл — редактируется в конструкторе цикла, [cycle] пуст. */
     CUSTOM(emptyList())
 }
 

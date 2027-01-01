@@ -233,5 +233,9 @@ private fun presetLabel(preset: SchedulePreset): String = when (preset) {
     SchedulePreset.THREE_ON_THREE_OFF -> stringResource(R.string.preset_3_3)
     SchedulePreset.DAY_NIGHT_TWO_OFF -> stringResource(R.string.preset_day_night)
     SchedulePreset.FIVE_ON_TWO_OFF -> stringResource(R.string.preset_5_2)
+    SchedulePreset.SIX_ON_ONE_OFF -> stringResource(R.string.preset_6_1)
+    SchedulePreset.TWO_TWO_THREE_OFF -> stringResource(R.string.preset_2_2_3)
+    SchedulePreset.PITMAN_TWO_TWO_FOUR -> stringResource(R.string.preset_pitman)
+    SchedulePreset.DUPONT_28 -> stringResource(R.string.preset_dupont)
     SchedulePreset.CUSTOM -> stringResource(R.string.preset_custom)
 }

@@ -810,8 +810,18 @@ private fun StartDateSlide(
 
 @Composable
 private fun cycleSummary(cycle: List<ShiftCategory>): String {
+    if (cycle.isEmpty()) return ""
+    // Сжимаем подряд идущие одинаковые дни: «День ×4» вместо «День · День · День · День».
     val parts = mutableListOf<String>()
-    for (c in cycle) parts.add(categoryLabel(c))
+    var start = 0
+    while (start < cycle.size) {
+        var end = start
+        while (end < cycle.size && cycle[end] == cycle[start]) end++
+        val label = categoryLabel(cycle[start])
+        val count = end - start
+        parts.add(if (count > 1) "$label ×$count" else label)
+        start = end
+    }
     return parts.joinToString(" · ")
 }
 
@@ -822,5 +832,9 @@ private fun presetLabel(preset: SchedulePreset): String = when (preset) {
     SchedulePreset.THREE_ON_THREE_OFF -> stringResource(R.string.preset_3_3)
     SchedulePreset.DAY_NIGHT_TWO_OFF -> stringResource(R.string.preset_day_night)
     SchedulePreset.FIVE_ON_TWO_OFF -> stringResource(R.string.preset_5_2)
+    SchedulePreset.SIX_ON_ONE_OFF -> stringResource(R.string.preset_6_1)
+    SchedulePreset.TWO_TWO_THREE_OFF -> stringResource(R.string.preset_2_2_3)
+    SchedulePreset.PITMAN_TWO_TWO_FOUR -> stringResource(R.string.preset_pitman)
+    SchedulePreset.DUPONT_28 -> stringResource(R.string.preset_dupont)
     SchedulePreset.CUSTOM -> stringResource(R.string.preset_custom)
 }
