@@ -165,32 +165,40 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     // ---------- Overlay (второй профиль поверх календаря) ----------
 
-    /** id профиля-оверлея; null — наложение выключено. */
-    private val overlayIdFlow = MutableStateFlow<Long?>(null)
-    val overlayProfileId: StateFlow<Long?> = overlayIdFlow
+    /**
+     * id профиля-оверлея; null — наложение выключено.
+     * Единственный источник — DataStore: после восстановления бэкапа или
+     * другого изменения настроек значение обновляется без перезапуска.
+     *
+     * Подписка Eagerly (а не WhileSubscribed): DataStore остаётся источником
+     * истины даже когда UI временно не собирает состояние, поэтому после
+     * восстановления в фоне StateFlow не хранит устаревший профиль.
+     */
+    val overlayProfileId: StateFlow<Long?> = uiSettingsRepository.settings
+        .map { it.overlayProfileId }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun setOverlayProfile(profileId: Long?) {
-        overlayIdFlow.value = profileId
         viewModelScope.launch {
             uiSettingsRepository.setOverlayProfileId(profileId)
         }
     }
 
-    private val overlayProfileFlow = overlayIdFlow.flatMapLatest { id ->
+    private val overlayProfileFlow = overlayProfileId.flatMapLatest { id ->
         if (id == null) flowOf(null) else db.profileDao().getById(id)
     }
 
-    private val overlayPatternFlow = overlayIdFlow.flatMapLatest { id ->
+    private val overlayPatternFlow = overlayProfileId.flatMapLatest { id ->
         if (id == null) flowOf(null)
         else db.shiftPatternDao().getByProfileId(id)
     }
 
-    private val overlayTypesFlow = overlayIdFlow.flatMapLatest { id ->
+    private val overlayTypesFlow = overlayProfileId.flatMapLatest { id ->
         if (id == null) flowOf(emptyList())
         else db.shiftTypeDao().getShiftTypes(id)
     }
 
-    private val overlayOverridesFlow = overlayIdFlow.flatMapLatest { id ->
+    private val overlayOverridesFlow = overlayProfileId.flatMapLatest { id ->
         if (id == null) flowOf(emptyList())
         else db.dayEntryDao().getEntriesForMonth(id, 0L, Long.MAX_VALUE)
     }
@@ -212,12 +220,6 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     init {
-        // Восстанавливаем сохранённый выбор оверлея из DataStore
-        viewModelScope.launch {
-            uiSettingsRepository.settings.first().overlayProfileId?.let {
-                overlayIdFlow.value = it
-            }
-        }
         scheduleMidnightRefresh()
         watchSystemDate()
     }

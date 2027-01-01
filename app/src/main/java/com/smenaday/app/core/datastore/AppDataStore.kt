@@ -1,17 +1,20 @@
 package com.smenaday.app.core.datastore
 
 import android.content.Context
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
+import android.util.Log
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "ui_settings")
+private const val TAG = "UiSettingsRepository"
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
@@ -41,52 +44,75 @@ object UiSettingsKeys {
     val VIEW_MODE = stringPreferencesKey("calendar_view_mode")
 }
 
-class UiSettingsRepository(private val context: Context) {
+class UiSettingsRepository(context: Context) : LanguageStore {
 
-    val settings: Flow<UiSettings> = context.dataStore.data.map { prefs ->
-        UiSettings(
-            themeMode = prefs[UiSettingsKeys.THEME_MODE]
-                ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
-                ?: ThemeMode.SYSTEM,
-            dynamicColor = prefs[UiSettingsKeys.DYNAMIC_COLOR] ?: false,
-            language = prefs[UiSettingsKeys.APP_LANGUAGE]
-                ?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() }
-                ?: AppLanguage.SYSTEM,
-            overlayProfileId = prefs[UiSettingsKeys.OVERLAY_PROFILE_ID],
-            activeProfileId = prefs[UiSettingsKeys.ACTIVE_PROFILE_ID],
-            viewMode = prefs[UiSettingsKeys.VIEW_MODE]
-                ?.let { runCatching { CalendarViewMode.valueOf(it) }.getOrNull() }
-                ?: CalendarViewMode.MONTH
-        )
+    private val dataStore = UiSettingsDataStore.get(context)
+
+    val settings: Flow<UiSettings> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                Log.w(TAG, "Не удалось прочитать настройки UI", exception)
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs ->
+            UiSettings(
+                themeMode = prefs[UiSettingsKeys.THEME_MODE]
+                    ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+                    ?: ThemeMode.SYSTEM,
+                dynamicColor = prefs[UiSettingsKeys.DYNAMIC_COLOR] ?: false,
+                language = prefs[UiSettingsKeys.APP_LANGUAGE]
+                    ?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() }
+                    ?: AppLanguage.SYSTEM,
+                overlayProfileId = prefs[UiSettingsKeys.OVERLAY_PROFILE_ID],
+                activeProfileId = prefs[UiSettingsKeys.ACTIVE_PROFILE_ID],
+                viewMode = prefs[UiSettingsKeys.VIEW_MODE]
+                    ?.let { runCatching { CalendarViewMode.valueOf(it) }.getOrNull() }
+                    ?: CalendarViewMode.MONTH
+            )
+        }
+
+    override val language: Flow<AppLanguage> = settings
+        .map { it.language }
+        .distinctUntilChanged()
+
+    override suspend fun setLanguage(language: AppLanguage) {
+        dataStore.edit { it[UiSettingsKeys.APP_LANGUAGE] = language.name }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        context.dataStore.edit { it[UiSettingsKeys.THEME_MODE] = mode.name }
+        editOrLog { it[UiSettingsKeys.THEME_MODE] = mode.name }
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {
-        context.dataStore.edit { it[UiSettingsKeys.DYNAMIC_COLOR] = enabled }
-    }
-
-    suspend fun setLanguage(language: AppLanguage) {
-        context.dataStore.edit { it[UiSettingsKeys.APP_LANGUAGE] = language.name }
+        editOrLog { it[UiSettingsKeys.DYNAMIC_COLOR] = enabled }
     }
 
     suspend fun setOverlayProfileId(profileId: Long?) {
-        context.dataStore.edit {
+        editOrLog {
             if (profileId == null) it.remove(UiSettingsKeys.OVERLAY_PROFILE_ID)
             else it[UiSettingsKeys.OVERLAY_PROFILE_ID] = profileId
         }
     }
 
     suspend fun setActiveProfileId(profileId: Long?) {
-        context.dataStore.edit {
+        editOrLog {
             if (profileId == null) it.remove(UiSettingsKeys.ACTIVE_PROFILE_ID)
             else it[UiSettingsKeys.ACTIVE_PROFILE_ID] = profileId
         }
     }
 
     suspend fun setViewMode(mode: CalendarViewMode) {
-        context.dataStore.edit { it[UiSettingsKeys.VIEW_MODE] = mode.name }
+        editOrLog { it[UiSettingsKeys.VIEW_MODE] = mode.name }
+    }
+
+    private suspend fun editOrLog(transform: suspend (MutablePreferences) -> Unit) {
+        try {
+            dataStore.edit(transform)
+        } catch (e: IOException) {
+            Log.w(TAG, "Не удалось записать настройки UI", e)
+        }
     }
 }

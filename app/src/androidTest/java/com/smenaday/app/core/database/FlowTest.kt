@@ -37,6 +37,8 @@ class FlowTest {
     @After
     fun tearDown() = runBlocking {
         // Оставляем БД чистой для следующих тестов/запусков
+        db.sessionHistoryDao().deleteAll()
+        db.activeSessionDao().deleteAll()
         db.dayEntryDao().deleteAll()
         db.noteDao().deleteAll()
         db.reminderDao().deleteAll()

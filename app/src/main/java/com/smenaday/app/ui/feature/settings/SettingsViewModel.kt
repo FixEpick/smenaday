@@ -1,16 +1,14 @@
 package com.smenaday.app.ui.feature.settings
 
 import android.app.Application
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.smenaday.app.BuildConfig
 import com.smenaday.app.core.datastore.AppLanguage
-import com.smenaday.app.core.datastore.LocaleReloader
 import com.smenaday.app.core.datastore.ThemeMode
 import com.smenaday.app.core.datastore.UiSettings
 import com.smenaday.app.core.datastore.UiSettingsRepository
+import com.smenaday.app.core.datastore.createAppLanguageController
 import com.smenaday.app.core.datastore.activeProfileFlow
 import com.smenaday.app.core.datastore.onProfileDeleted
 import com.smenaday.app.core.backup.BackupManager
@@ -97,6 +95,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val db = AppDatabase.getInstance(application)
     private val uiSettingsRepository = UiSettingsRepository(application)
+    private val languageController = createAppLanguageController(application, uiSettingsRepository)
 
     private val profileFlow = activeProfileFlow(db.profileDao(), uiSettingsRepository)
 
@@ -303,10 +302,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun onRestoreText(text: String) {
         viewModelScope.launch {
+            // Системная синхронизация (уведомления, DataStore, будильники,
+            // напоминания, виджет) выполняется внутри ProfileTransfer после
+            // успешного восстановления — rescheduleAlarms() здесь не нужен.
             val result = ProfileTransfer.importFullDatabaseBackup(getApplication(), text)
-            if (result is ImportResult.Success) {
-                rescheduleAlarms()
-            }
             _restoreEvent.value = result
         }
     }
@@ -429,17 +428,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setLanguage(language: AppLanguage) {
-        viewModelScope.launch {
-            uiSettingsRepository.setLanguage(language)
-            val locales = when (language) {
-                AppLanguage.SYSTEM -> LocaleListCompat.getEmptyLocaleList()
-                AppLanguage.RU -> LocaleListCompat.forLanguageTags("ru")
-                AppLanguage.EN -> LocaleListCompat.forLanguageTags("en")
-            }
-            AppCompatDelegate.setApplicationLocales(locales)
-            // Страховка: если система не пересоздала Activity — пересоздаём вручную.
-            LocaleReloader.onLanguageChanged?.invoke()
-        }
+        viewModelScope.launch { languageController.setLanguage(language) }
     }
 
     fun updateProfileName(name: String) {

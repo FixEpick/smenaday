@@ -37,14 +37,26 @@ object AlarmScheduler {
 
     /** Пересчитывает и выставляет будильник на ближайшую рабочую смену. */
     suspend fun scheduleNextAlarm(context: Context) {
+        scheduleNextAlarm(context, exactAlarmsAllowed = null)
+    }
+
+    /**
+     * Внутренняя точка входа для тестов: [exactAlarmsAllowed] = null —
+     * использовать системную проверку разрешения, иначе — принудительное
+     * значение (позволяет проверить ветку отмены без изменения системы).
+     */
+    internal suspend fun scheduleNextAlarm(context: Context, exactAlarmsAllowed: Boolean?) {
         try {
-            scheduleNextAlarmInternal(context.applicationContext)
+            scheduleNextAlarmInternal(context.applicationContext, exactAlarmsAllowed)
         } catch (t: Throwable) {
             android.util.Log.e("AlarmScheduler", "scheduleNextAlarm failed", t)
         }
     }
 
-    private suspend fun scheduleNextAlarmInternal(appContext: Context) {
+    private suspend fun scheduleNextAlarmInternal(
+        appContext: Context,
+        exactAlarmsAllowed: Boolean?
+    ) {
         val db = AppDatabase.getInstance(appContext)
 
         val profile = activeProfileFlow(db.profileDao(), UiSettingsRepository(appContext)).first() ?: run {
@@ -85,7 +97,13 @@ object AlarmScheduler {
             val minutesToShift = ((best.shiftStartMillis - System.currentTimeMillis()) / 60_000L)
                 .toInt().coerceAtLeast(0)
 
-            setAlarm(appContext, triggerAt, best.shiftStartMillis, minutesToShift)
+            setAlarm(
+                appContext,
+                triggerAt,
+                best.shiftStartMillis,
+                minutesToShift,
+                exactAlarmsAllowed
+            )
             android.util.Log.i(
                 "AlarmScheduler",
                 "Alarm set: ${best.alarmDateTime} (trigger=$triggerAt, shiftStart=${best.shiftStartMillis})"
@@ -129,10 +147,17 @@ object AlarmScheduler {
         context: Context,
         triggerAtMillis: Long,
         shiftStartMillis: Long,
-        minutesToShift: Int
+        minutesToShift: Int,
+        exactAlarmsAllowed: Boolean?
     ) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-        if (!canScheduleExactAlarms(context)) {
+        val canExact = exactAlarmsAllowed ?: canScheduleExactAlarms(context)
+        if (!canExact) {
+            // Точный будильник поставить нельзя — снимаем прежний, иначе он
+            // сработает по устаревшим данным (например, после восстановления бэкапа).
+            // Отмена идёт по тому же PendingIntent (requestCode 42 + AlarmReceiver),
+            // что и установка в setAlarmClock ниже.
+            cancelAlarm(context)
             android.util.Log.w(
                 "AlarmScheduler",
                 "SCHEDULE_EXACT_ALARM not granted — exact alarm skipped"

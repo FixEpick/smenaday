@@ -125,6 +125,17 @@ object NotificationHelper {
         }
     }
 
+    /**
+     * Снимает уведомления будильника смены и напоминания clock-out.
+     * После восстановления бэкапа они относятся к удалённым данным и неактуальны;
+     * уведомление активной сессии (1002) снимается отдельно через SessionNotifier.cancel.
+     */
+    fun cancelShiftAlerts(context: Context) {
+        val manager = NotificationManagerCompat.from(context.applicationContext)
+        manager.cancel(NOTIF_ID_ALARM)
+        manager.cancel(NOTIF_ID_CLOCK_OUT)
+    }
+
     fun notificationsGranted(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(

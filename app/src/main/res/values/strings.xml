@@ -271,7 +271,7 @@
     <string name="backup_never">ещё не выполнялся</string>
     <string name="restore_backup">Восстановить из бэкапа</string>
     <string name="restore_confirm_title">Восстановление бэкапа</string>
-    <string name="restore_confirm_message">Восстановление перезапишет текущие данные. Вы уверены?</string>
+    <string name="restore_confirm_message">Восстановление заменит все профили и их данные (включая историю сессий таймера). Активный таймер смены будет сброшен. При ошибке данные останутся прежними. Продолжить?</string>
     <string name="restore_confirm_yes">Да</string>
     <string name="restore_success">Данные успешно восстановлены</string>
     <string name="restore_failed">Не удалось восстановить: %1$s</string>

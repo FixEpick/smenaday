@@ -13,6 +13,9 @@ import java.time.ZoneId
  * Кэш агрегированной статистики месяца для виджетов.
  * provideGlance читает кэш вместо повторного прогона StatsCalculator
  * (9+ проходов по месяцу) при каждом обновлении.
+ *
+ * Кэш привязан к профилю ([CachedStats.profileId]): статистика другого
+ * профиля и кэш старого формата (без profileId) считаются недействительными.
  */
 internal object WidgetCache {
 
@@ -21,6 +24,10 @@ internal object WidgetCache {
     private const val KEY_CURRENCY = "currency"
     private const val KEY_STATS = "stats"
     private const val KEY_CATEGORIES = "categories"
+    private const val KEY_PROFILE_ID = "profile_id"
+
+    /** profileId кэша старого формата (запись без привязки к профилю). */
+    const val NO_PROFILE_ID = -1L
 
     /** Кэш считается свежим 6 часов — Worker обновляет его каждые 30 мин. */
     private const val STALE_MS = 6L * 60 * 60 * 1000
@@ -29,7 +36,8 @@ internal object WidgetCache {
         val result: StatsResult,
         val categories: List<CategoryStat>,
         val currency: String,
-        val timestamp: Long
+        val timestamp: Long,
+        val profileId: Long = NO_PROFILE_ID
     )
 
     fun read(context: Context): CachedStats? {
@@ -54,7 +62,9 @@ internal object WidgetCache {
             val categories = (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
                 CategoryStat(
-                    category = com.smenaday.app.core.model.ShiftCategory.valueOf(o.getString("category")),
+                    category = com.smenaday.app.core.model.ShiftCategory.valueOf(
+                        o.getString("category")
+                    ),
                     shifts = o.getInt("shifts"),
                     hours = o.getDouble("hours")
                 )
@@ -63,13 +73,15 @@ internal object WidgetCache {
                 result = result,
                 categories = categories,
                 currency = prefs.getString(KEY_CURRENCY, "₽") ?: "₽",
-                timestamp = prefs.getLong(KEY_TIMESTAMP, 0L)
+                timestamp = prefs.getLong(KEY_TIMESTAMP, 0L),
+                profileId = prefs.getLong(KEY_PROFILE_ID, NO_PROFILE_ID)
             )
         }.getOrNull()
     }
 
     fun write(
         context: Context,
+        profileId: Long,
         stats: StatsResult,
         categories: List<CategoryStat>,
         currency: String
@@ -96,10 +108,31 @@ internal object WidgetCache {
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putLong(KEY_TIMESTAMP, System.currentTimeMillis())
+            putLong(KEY_PROFILE_ID, profileId)
             putString(KEY_CURRENCY, currency)
             putString(KEY_STATS, s.toString())
             putString(KEY_CATEGORIES, arr.toString())
         }
+    }
+
+    /** Полный сброс кэша: данные перестают считаться актуальными до пересчёта. */
+    fun invalidate(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { clear() }
+    }
+
+    /**
+     * Пригоден ли кэш для показа: записан для того же профиля и свеж.
+     * Кэш другого профиля и кэш старого формата (без profileId) недействительны.
+     */
+    internal fun isValidFor(
+        cached: CachedStats?,
+        profileId: Long,
+        today: LocalDate = LocalDate.now(),
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault()
+    ): Boolean {
+        if (cached == null || cached.profileId != profileId) return false
+        return isFreshAt(cached.timestamp, today, nowMillis, zone)
     }
 
     /**

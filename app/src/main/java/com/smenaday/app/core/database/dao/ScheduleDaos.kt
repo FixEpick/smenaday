@@ -108,6 +108,9 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE profileId = :profileId")
     fun getByProfileId(profileId: Long): Flow<List<ReminderEntity>>
 
+    @Query("SELECT * FROM reminders WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): ReminderEntity?
+
     @Query("DELETE FROM reminders")
     suspend fun deleteAll()
 }

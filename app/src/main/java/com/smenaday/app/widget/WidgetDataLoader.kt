@@ -145,9 +145,10 @@ internal object WidgetDataLoader {
     }
 
     /**
-     * Статистика месяца: из кэша, если он свеж И посчитан на сегодняшнюю дату,
-     * иначе пересчёт с записью в кэш. Второе условие важно на стыке месяцев:
-     * ночью 1-го числа вчерашний кэш ещё «молодой», но за прошлый месяц.
+     * Статистика месяца: из кэша, если он свеж, посчитан на сегодняшнюю дату
+     * и относится к этому же профилю, иначе пересчёт с записью в кэш.
+     * Второе условие важно на стыке месяцев: ночью 1-го числа вчерашний кэш
+     * ещё «молодой», но за прошлый месяц.
      */
     private fun statsFor(
         context: Context,
@@ -155,29 +156,40 @@ internal object WidgetDataLoader {
         today: LocalDate
     ): Triple<StatsResult, List<CategoryStat>, String> {
         val cached = WidgetCache.read(context)
-            ?.takeIf { WidgetCache.isFresh(it, today) }
+            ?.takeIf { WidgetCache.isValidFor(it, base.profile.id, today) }
         if (cached != null) {
             return Triple(cached.result, cached.categories, cached.currency)
         }
         val computed = computeStats(base, YearMonth.from(today))
         val currency = base.settings?.currencySymbol ?: "₽"
-        WidgetCache.write(context, computed.first, computed.second, currency)
+        WidgetCache.write(context, base.profile.id, computed.first, computed.second, currency)
         return Triple(computed.first, computed.second, currency)
     }
 
-    /** Полный пересчёт статистики и запись в кэш (вызывается Worker'ом). */
-    suspend fun refreshStatsCache(context: Context) {
+    /**
+     * Полный пересчёт статистики активного профиля и запись в кэш (вызывается
+     * Worker'ом и после восстановления бэкапа). Прежний кэш инвалидируется ДО
+     * пересчёта: если пересчёт не удался, устаревшие данные не должны выглядеть
+     * актуальными. true — кэш пересчитан и записан.
+     */
+    suspend fun refreshStatsCache(context: Context): Boolean {
         val appContext = context.applicationContext
         val db = AppDatabase.getInstance(appContext)
-        try {
-            val base = fetchBase(db, appContext) ?: return
+        WidgetCache.invalidate(appContext)
+        return try {
+            val base = fetchBase(db, appContext) ?: return false
             val (stats, categories) = computeStats(base, YearMonth.now())
             WidgetCache.write(
-                appContext, stats, categories,
+                appContext,
+                base.profile.id,
+                stats,
+                categories,
                 base.settings?.currencySymbol ?: "₽"
             )
+            true
         } catch (t: Throwable) {
             android.util.Log.e("ShiftWidget", "refreshStatsCache failed", t)
+            false
         }
     }
 

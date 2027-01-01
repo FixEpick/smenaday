@@ -22,10 +22,12 @@ import androidx.lifecycle.lifecycleScope
 import com.smenaday.app.core.alarm.AlarmScheduler
 import com.smenaday.app.core.alarm.NotificationHelper
 import com.smenaday.app.core.datastore.AppLanguage
+import com.smenaday.app.core.datastore.LanguageMirror
 import com.smenaday.app.core.datastore.LocaleReloader
 import com.smenaday.app.core.datastore.ThemeMode
 import com.smenaday.app.core.datastore.UiSettings
 import com.smenaday.app.core.datastore.UiSettingsRepository
+import com.smenaday.app.core.datastore.createAppLanguageController
 import com.smenaday.app.core.reminder.ReminderScheduler
 import com.smenaday.app.core.timer.TimeTrackRepository
 import com.smenaday.app.ui.navigation.MainScreen
@@ -33,15 +35,21 @@ import com.smenaday.app.core.updater.UpdateChecker
 import com.smenaday.app.widget.WidgetScheduler
 import com.smenaday.app.ui.theme.SmenadayTheme
 import com.smenaday.app.ui.util.clearFocusOnTap
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import java.time.LocalDate
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
     private val uiSettingsRepository by lazy { UiSettingsRepository(applicationContext) }
+
+    private val languageController by lazy {
+        createAppLanguageController(applicationContext, uiSettingsRepository)
+    }
+
+    /** Язык, с которым была создана Activity (для асинхронной сверки после старта). */
+    private var startupLanguage: AppLanguage = AppLanguage.SYSTEM
+    private var languageReconciled = false
 
     /** Дата из deep link виджета (extra OPEN_DATE), ждёт передачи в UI. */
     private var pendingOpenDate by mutableStateOf<LocalDate?>(null)
@@ -65,11 +73,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun attachBaseContext(newBase: Context) {
-        // Применяем сохранённую локаль до создания ресурсов (страховка на случай,
-        // если setApplicationLocales не пересоздал Activity).
-        // applicationContext Activity ещё null на этом этапе — берём из newBase.
-        val repo = UiSettingsRepository(newBase.applicationContext ?: newBase)
-        val language = runBlocking { repo.settings.first().language }
+        // Локаль применяем до создания ресурсов по синхронному загрузочному зеркалу.
+        // DataStore и корутины здесь не используются.
+        val language = LanguageMirror(newBase).read()
+        startupLanguage = language
         val locale = when (language) {
             AppLanguage.RU -> Locale("ru")
             AppLanguage.EN -> Locale("en")
@@ -134,6 +141,18 @@ class MainActivity : ComponentActivity() {
                         shortcutTarget = pendingShortcut
                     )
                 }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!languageReconciled) {
+            languageReconciled = true
+            // Асинхронная сверка: DataStore — источник истины, зеркало только
+            // восстанавливается по нему. В штатном сценарии языки совпадают.
+            lifecycleScope.launch {
+                languageController.reconcile(startupLanguage)
             }
         }
     }

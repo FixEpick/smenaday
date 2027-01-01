@@ -100,7 +100,12 @@ data class OverrideDto(
 data class FullBackupDto(
     val version: Int = 1,
     val exportedAt: Long,
-    val profiles: List<BackupProfileDto> = emptyList()
+    val profiles: List<BackupProfileDto> = emptyList(),
+    /**
+     * История завершённых сессий таймера (таблица session_history).
+     * Поле optional: старые бэкапы без него читаются как пустая история.
+     */
+    val sessionHistory: List<BackupSessionDto> = emptyList()
 )
 
 @Serializable
@@ -193,4 +198,26 @@ data class BackupReminderDto(
     val timeOfDay: String,
     val message: String,
     val isEnabled: Boolean
+)
+
+/**
+ * История завершённой сессии таймера (строка таблицы session_history).
+ *
+ * Все поля переносятся без пересчёта. [shiftTypeId] и [entryId] — исторические
+ * ссылки без внешних ключей: они могут указывать на уже удалённые тип/слот
+ * и восстанавливаются как есть. [id] = 0 — при импорте сгенерировать новый.
+ */
+@Serializable
+data class BackupSessionDto(
+    val id: Long = 0,
+    val profileId: Long,
+    val dateUtc: Long,
+    val shiftTypeId: Long? = null,
+    val entryId: Long? = null,
+    val startedAt: Long,
+    val endedAt: Long,
+    val pausedTotalMs: Long = 0L,
+    val breakMinutes: Int = 0,
+    val plannedMinutes: Int = 0,
+    val workedMinutes: Int = 0
 )

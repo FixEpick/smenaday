@@ -272,7 +272,7 @@
     <string name="backup_never">never run</string>
     <string name="restore_backup">Restore from backup</string>
     <string name="restore_confirm_title">Restore backup</string>
-    <string name="restore_confirm_message">Restoring will overwrite current data. Are you sure?</string>
+    <string name="restore_confirm_message">Restoring replaces all profiles and their data (including timer session history). The active shift timer will be reset. If an error occurs, your current data stays intact. Continue?</string>
     <string name="restore_confirm_yes">Yes</string>
     <string name="restore_success">Data restored successfully</string>
     <string name="restore_failed">Restore failed: %1$s</string>
