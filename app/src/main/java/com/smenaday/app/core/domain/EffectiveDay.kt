@@ -1,6 +1,7 @@
 package com.smenaday.app.core.domain
 
 import com.smenaday.app.core.model.ShiftCategory
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -13,8 +14,8 @@ val WORKING_CATEGORIES = setOf(
 )
 
 /**
- * Результат вычисления эффективного дня: какая смена реально действует на дату
- * с учётом паттерна цикла и DayOverride'ов.
+ * Результат вычисления эффективного дня: один слот смены на дату
+ * с учётом паттерна цикла и записей day_entries.
  */
 data class EffectiveDay(
     val date: LocalDate,
@@ -23,7 +24,15 @@ data class EffectiveDay(
     val startTime: LocalTime?,
     val endTime: LocalTime?,
     val isOvernight: Boolean,
-    val breakMinutes: Int = 0
+    val breakMinutes: Int = 0,
+    /** id записи day_entries; null — слот сгенерирован из цикла. */
+    val entryId: Long? = null,
+    /** Порядок слота внутри дня (0 для слота из цикла). */
+    val sortOrder: Int = 0,
+    val customStartTime: String? = null,
+    val customEndTime: String? = null,
+    val manualAlarmTime: String? = null,
+    val customPayAmount: Double? = null
 ) {
     val isWorking: Boolean
         get() = category in WORKING_CATEGORIES && startTime != null && endTime != null
@@ -40,10 +49,37 @@ data class EffectiveDay(
 
     /** Отработанные часы за вычетом перерыва (не меньше 0). */
     fun workingHours(): Double {
-        val start = startTime ?: return 0.0
-        val end = endTime ?: return 0.0
-        val rawMinutes = java.time.Duration.between(start, end).toMinutes()
-        val netMinutes = (rawMinutes - breakMinutes).coerceAtLeast(0)
-        return netMinutes / 60.0
+        val start = startDateTime()
+        val end = endDateTime()
+        val rawMinutes = if (start != null && end != null) {
+            Duration.between(start, end).toMinutes()
+        } else {
+            0L
+        }
+        val netMinutes = (rawMinutes - breakMinutes).coerceAtLeast(0L)
+        return netMinutes / MINUTES_PER_HOUR
     }
+
+    private companion object {
+        const val MINUTES_PER_HOUR = 60.0
+    }
+}
+
+/** План дня: 0..N слотов. Пустой список не возвращается — цикл даёт один слот. */
+data class DayPlan(
+    val date: LocalDate,
+    val entries: List<EffectiveDay>
+) {
+    val workingEntries: List<EffectiveDay>
+        get() = entries.filter { it.isWorking }
+
+    val isWorking: Boolean
+        get() = workingEntries.isNotEmpty()
+
+    /** Основной слот: первый рабочий, иначе первый слот дня (выходной/отпуск). */
+    val primary: EffectiveDay?
+        get() = workingEntries.firstOrNull() ?: entries.firstOrNull()
+
+    val workingSlotCount: Int
+        get() = workingEntries.size
 }

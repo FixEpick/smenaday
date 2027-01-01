@@ -2,18 +2,19 @@ package com.smenaday.app.widget
 
 import android.content.Context
 import com.smenaday.app.core.database.AppDatabase
-import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.DayEntryEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
+import com.smenaday.app.core.domain.DayPlan
 import com.smenaday.app.core.domain.EffectiveDay
 import com.smenaday.app.core.domain.ShiftCalculator
 import com.smenaday.app.core.domain.StatsCalculator
 import com.smenaday.app.core.domain.StatsPeriod
 import com.smenaday.app.core.domain.StatsResult
 import com.smenaday.app.core.model.ShiftCategory
-import com.smenaday.app.core.model.domain.DayOverride
+import com.smenaday.app.core.model.domain.DayEntry
 import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.core.model.domain.ProfileSettings
 import com.smenaday.app.core.model.domain.ShiftPattern
@@ -38,7 +39,7 @@ internal data class CategoryStat(
 internal data class WidgetData(
     val today: EffectiveDay?,
     val tomorrow: EffectiveDay?,
-    val week: List<Pair<LocalDate, EffectiveDay>>,
+    val week: List<Pair<LocalDate, DayPlan>>,
     /** Ближайшие рабочие смены (до 3 шт., начиная с послезавтра). */
     val upcoming: List<Pair<LocalDate, EffectiveDay>>,
     val shiftTypes: List<ShiftType>,
@@ -53,7 +54,10 @@ internal data class WidgetData(
     /** Отработанные часы за текущую неделю (пн–вс) с учётом перерывов. */
     val hoursWeek: Double,
     /** Идёт ли сейчас активная сессия таймера (для подписи кнопки). */
-    val hasActiveSession: Boolean
+    val hasActiveSession: Boolean,
+    /** Количество рабочих слотов сегодня/завтра (для бейджа). */
+    val todaySlotCount: Int,
+    val tomorrowSlotCount: Int
 )
 
 /** Базовые данные профиля для расчётов виджета. */
@@ -61,7 +65,7 @@ private data class BaseData(
     val profile: Profile,
     val pattern: ShiftPattern,
     val shiftTypes: List<ShiftType>,
-    val overrides: List<DayOverride>,
+    val overrides: List<DayEntry>,
     val settings: ProfileSettings?
 )
 
@@ -85,7 +89,7 @@ internal object WidgetDataLoader {
             val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             val week = (0..6).map { offset ->
                 val date = weekStart.plusDays(offset.toLong())
-                date to ShiftCalculator.getEffectiveDay(
+                date to ShiftCalculator.getDayPlan(
                     profileId = base.profile.id,
                     date = date,
                     pattern = base.pattern,
@@ -96,29 +100,29 @@ internal object WidgetDataLoader {
 
             val (stats, categoryStats, currency) = statsFor(appContext, base, today)
 
-            // Ближайшие рабочие смены: сканируем 14 дней вперёд, берём до 3.
-            val upcoming = (2..14).map { offset ->
+            // Ближайшие рабочие слоты: сканируем 14 дней вперёд, берём до 3.
+            val upcoming = (2..14).flatMap { offset ->
                 val date = today.plusDays(offset.toLong())
-                date to ShiftCalculator.getEffectiveDay(
+                ShiftCalculator.getDayPlan(
                     profileId = base.profile.id,
                     date = date,
                     pattern = base.pattern,
                     overrides = base.overrides,
                     shiftTypes = base.shiftTypes
-                )
-            }.filter { it.second?.isWorking == true }.take(3)
+                ).workingEntries.map { slot -> date to slot }
+            }.take(3)
 
-            val effectiveToday = ShiftCalculator.getEffectiveDay(
+            val todayPlan = ShiftCalculator.getDayPlan(
                 base.profile.id, today, base.pattern, base.overrides, base.shiftTypes
             )
-            val effectiveTomorrow = ShiftCalculator.getEffectiveDay(
+            val tomorrowPlan = ShiftCalculator.getDayPlan(
                 base.profile.id, tomorrow, base.pattern, base.overrides, base.shiftTypes
             )
             val activeSession = db.activeSessionDao().get() != null
 
             WidgetData(
-                today = effectiveToday,
-                tomorrow = effectiveTomorrow,
+                today = todayPlan.primary,
+                tomorrow = tomorrowPlan.primary,
                 week = week,
                 upcoming = upcoming,
                 shiftTypes = base.shiftTypes,
@@ -128,9 +132,11 @@ internal object WidgetDataLoader {
                 stats = stats,
                 categoryStats = categoryStats,
                 currency = currency,
-                hoursToday = effectiveDayHours(effectiveToday),
+                hoursToday = dayPlanHours(todayPlan),
                 hoursWeek = weekHours(week),
-                hasActiveSession = activeSession
+                hasActiveSession = activeSession,
+                todaySlotCount = todayPlan.workingSlotCount,
+                tomorrowSlotCount = tomorrowPlan.workingSlotCount
             )
         } catch (t: Throwable) {
             android.util.Log.e("ShiftWidget", "loadData failed", t)
@@ -186,22 +192,24 @@ internal object WidgetDataLoader {
         return try {
             val base = fetchBase(db, appContext) ?: return null
             val today = LocalDate.now()
-            for (offset in 0..14) {
+            val now = LocalDateTime.now()
+            val slots = (0..14).flatMap { offset ->
                 val date = today.plusDays(offset.toLong())
-                val eff = ShiftCalculator.getEffectiveDay(
+                ShiftCalculator.getDayPlan(
                     profileId = base.profile.id,
                     date = date,
                     pattern = base.pattern,
                     overrides = base.overrides,
                     shiftTypes = base.shiftTypes
-                )
-                if (eff.isWorking) {
-                    val start = eff.startDateTime() ?: continue
-                    val end = eff.endDateTime() ?: continue
-                    return start to end
-                }
-            }
-            null
+                ).workingEntries
+            }.sortedBy { it.startDateTime() }
+            val slot = slots.firstOrNull { eff ->
+                val end = eff.endDateTime()
+                end != null && end.isAfter(now)
+            } ?: return null
+            val start = slot.startDateTime() ?: return null
+            val end = slot.endDateTime() ?: return null
+            start to end
         } catch (t: Throwable) {
             android.util.Log.e("ShiftWidget", "nextShiftBoundary failed", t)
             null
@@ -217,8 +225,8 @@ internal object WidgetDataLoader {
             ?: return null
         val shiftTypes = db.shiftTypeDao().getShiftTypes(profileEntity.id).first()
             .map { it.toDomain() }
-        val overrides = db.dayOverrideDao()
-            .getOverridesForMonth(profileEntity.id, 0L, Long.MAX_VALUE).first()
+        val overrides = db.dayEntryDao()
+            .getEntriesForMonth(profileEntity.id, 0L, Long.MAX_VALUE).first()
             .map { it.toDomain() }
         val settingsEntity = db.profileSettingsDao()
             .getByProfileId(profileEntity.id).first()
@@ -294,11 +302,11 @@ internal object WidgetDataLoader {
         defaultBreakMinutes = defaultBreakMinutes
     )
 
-    private fun DayOverrideEntity.toDomain() = DayOverride(
-        id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
-        customStartTime = customStartTime, customEndTime = customEndTime,
-        manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount,
-        breakMinutes = breakMinutes
+    private fun DayEntryEntity.toDomain() = DayEntry(
+        id = id, profileId = profileId, dateUtc = dateUtc, sortOrder = sortOrder,
+        shiftTypeId = shiftTypeId, customStartTime = customStartTime,
+        customEndTime = customEndTime, manualAlarmTime = manualAlarmTime,
+        customPayAmount = customPayAmount, breakMinutes = breakMinutes
     )
 }
 
@@ -320,6 +328,10 @@ internal fun effectiveDayHours(day: EffectiveDay?): Double {
     }
 }
 
-/** Сумма часов за список дней (неделя) с учётом перерывов. */
-internal fun weekHours(week: List<Pair<LocalDate, EffectiveDay>>): Double =
-    week.sumOf { (_, day) -> effectiveDayHours(day) }
+/** Сумма часов всех слотов дня с учётом перерывов. */
+internal fun dayPlanHours(plan: DayPlan): Double =
+    plan.entries.sumOf { slot -> effectiveDayHours(slot) }
+
+/** Сумма часов за список дней (неделя) с учётом всех слотов и перерывов. */
+internal fun weekHours(week: List<Pair<LocalDate, DayPlan>>): Double =
+    week.sumOf { (_, plan) -> dayPlanHours(plan) }

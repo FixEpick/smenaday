@@ -4,7 +4,7 @@ import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.DayEntryEntity
 import com.smenaday.app.core.database.entity.NoteEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
@@ -101,8 +101,8 @@ class AppDatabaseTest {
         )
 
         val dateUtc = 1700000000000L
-        db.dayOverrideDao().insert(
-            DayOverrideEntity(
+        db.dayEntryDao().insert(
+            DayEntryEntity(
                 profileId = profileId,
                 dateUtc = dateUtc,
                 shiftTypeId = shiftTypeIds.first(),
@@ -111,8 +111,8 @@ class AppDatabaseTest {
                 manualAlarmTime = "08:30"
             )
         )
-        db.dayOverrideDao().insert(
-            DayOverrideEntity(
+        db.dayEntryDao().insert(
+            DayEntryEntity(
                 profileId = profileId,
                 dateUtc = dateUtc + 86_400_000L,
                 shiftTypeId = shiftTypeIds[1],
@@ -179,8 +179,8 @@ class AppDatabaseTest {
         assertEquals(4, pattern.cycleLength)
         assertEquals("DDNN", pattern.sequence)
 
-        val overrides = db.dayOverrideDao()
-            .getOverridesForMonth(profileId, dateUtc - 1000, dateUtc + 200_000_000L)
+        val overrides = db.dayEntryDao()
+            .getEntriesForMonth(profileId, dateUtc - 1000, dateUtc + 200_000_000L)
             .first()
         assertEquals(2, overrides.size)
         assertEquals("09:00", overrides[0].customStartTime)
@@ -207,8 +207,8 @@ class AppDatabaseTest {
         assertTrue(db.shiftTypeDao().getShiftTypes(profileId).first().isEmpty())
         assertTrue(db.shiftPatternDao().getByProfileId(profileId).first() == null)
         assertTrue(
-            db.dayOverrideDao()
-                .getOverridesForMonth(profileId, 0, Long.MAX_VALUE)
+            db.dayEntryDao()
+                .getEntriesForMonth(profileId, 0, Long.MAX_VALUE)
                 .first()
                 .isEmpty()
         )

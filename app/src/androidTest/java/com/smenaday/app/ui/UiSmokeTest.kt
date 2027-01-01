@@ -46,7 +46,7 @@ class UiSmokeTest {
         // открытого соединения Room ломает последующие запросы.
         runBlocking {
             val db = AppDatabase.getInstance(context)
-            db.dayOverrideDao().deleteAll()
+            db.dayEntryDao().deleteAll()
             db.noteDao().deleteAll()
             db.reminderDao().deleteAll()
             db.shiftTypeDao().deleteAll()

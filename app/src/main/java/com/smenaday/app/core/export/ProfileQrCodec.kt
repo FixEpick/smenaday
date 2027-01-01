@@ -152,5 +152,7 @@ internal data class QrOverride(
     val s: String? = null,
     val e: String? = null,
     val al: String? = null,
-    val p: Double? = null
+    val p: Double? = null,
+    val b: Int? = null,
+    val so: Int = 0
 )

@@ -115,6 +115,11 @@
 
     <!-- Day bottom sheet -->
     <string name="day_type">Тип дня</string>
+    <string name="day_slots">Смены дня</string>
+    <string name="day_slot_title">Смена %1$d</string>
+    <string name="day_slot_from_cycle">из цикла</string>
+    <string name="day_slot_add">Добавить смену</string>
+    <string name="day_slot_delete">Удалить смену</string>
     <string name="current_type">Текущий тип: %1$s</string>
     <string name="time_label">Время: %1$s - %2$s</string>
     <string name="time_range">%1$s – %2$s</string>

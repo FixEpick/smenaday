@@ -42,15 +42,15 @@ object IcsExporter {
         val last = yearMonth.atEndOfMonth()
         var date = first
         while (!date.isAfter(last)) {
-            val day = ShiftCalculator.getEffectiveDay(
+            val plan = ShiftCalculator.getDayPlan(
                 profileId = profile.id,
                 date = date,
                 pattern = pattern,
                 overrides = overrides,
                 shiftTypes = shiftTypes
             )
-            if (day.isWorking) {
-                appendEvent(sb, profile, day, shiftTypes)
+            plan.workingEntries.forEach { slot ->
+                appendEvent(sb, profile, slot, shiftTypes)
             }
             date = date.plusDays(1)
         }
@@ -71,7 +71,11 @@ object IcsExporter {
         val summary = buildSummary(shiftType, day)
 
         sb.append("BEGIN:VEVENT\r\n")
-        sb.append("UID:smenaday-${profile.id}-${day.date}-${day.shiftTypeId ?: day.category}@smenaday\r\n")
+        val slotKey = day.entryId ?: day.sortOrder
+        sb.append(
+            "UID:smenaday-${profile.id}-${day.date}-" +
+                "${day.shiftTypeId ?: day.category}-$slotKey@smenaday\r\n"
+        )
         sb.append("DTSTAMP:").append(ICS_DT.format(LocalDateTime.now())).append("\r\n")
         sb.append("DTSTART:").append(ICS_DT.format(start)).append("\r\n")
         sb.append("DTEND:").append(ICS_DT.format(end)).append("\r\n")

@@ -299,4 +299,70 @@ class MigrationTest {
             }
         db.close()
     }
+
+    @Test
+    fun migrate9To10_preservesOverridesAsEntries() {
+        helper.createDatabase(TEST_DB, 9).apply {
+            execSQL(
+                "INSERT INTO profiles (id, externalId, name, isOwn, color, createdAt, updatedAt, deviceId) " +
+                    "VALUES (1, 'ext', 'Test', 1, '#FF0000', 0, 0, 'dev')"
+            )
+            execSQL(
+                "INSERT INTO shift_types (id, profileId, category, displayName, color, " +
+                    "defaultStartTime, defaultEndTime, payMethod, payAmount, salaryNormHoursMonth, " +
+                    "nightBonusType, nightBonusValue, alarmMinutesBefore, isPaid, paidFixedPerDay, " +
+                    "isFullNightShift, isSalaryDerived, defaultBreakMinutes) " +
+                    "VALUES (10, 1, 'DAY', 'Day', '#00FF00', '08:00', '20:00', 'HOURLY', 100.0, NULL, " +
+                    "'NONE', 0.0, 60, 1, 0, 0, 0, 30)"
+            )
+            execSQL(
+                "INSERT INTO day_overrides (id, profileId, dateUtc, shiftTypeId, customStartTime, " +
+                    "customEndTime, manualAlarmTime, customPayAmount, breakMinutes) " +
+                    "VALUES (5, 1, 1700000000000, 10, '09:00', '21:00', '08:15', 8250.0, 45)"
+            )
+            execSQL(
+                "INSERT INTO active_session (id, profileId, shiftTypeId, dateUtc, startedAt, " +
+                    "pausedAt, pausedTotalMs, plannedEndAt) " +
+                    "VALUES (1, 1, 10, 1700000000000, 1000, NULL, 0, NULL)"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB, 10, true, AppDatabase.MIGRATION_9_10
+        )
+
+        db.query(
+            "SELECT id, profileId, dateUtc, sortOrder, shiftTypeId, customStartTime, " +
+                "customEndTime, manualAlarmTime, customPayAmount, breakMinutes FROM day_entries"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(5L, c.getLong(0))
+            assertEquals(1L, c.getLong(1))
+            assertEquals(1700000000000L, c.getLong(2))
+            assertEquals(0, c.getInt(3))
+            assertEquals(10L, c.getLong(4))
+            assertEquals("09:00", c.getString(5))
+            assertEquals("21:00", c.getString(6))
+            assertEquals("08:15", c.getString(7))
+            assertEquals(8250.0, c.getDouble(8), 0.001)
+            assertEquals(45, c.getInt(9))
+        }
+
+        // После снятия unique два слота на одну дату допустимы
+        db.execSQL(
+            "INSERT INTO day_entries (profileId, dateUtc, sortOrder, shiftTypeId, " +
+                "customStartTime, customEndTime, manualAlarmTime, customPayAmount, breakMinutes) " +
+                "VALUES (1, 1700000000000, 1, 10, NULL, NULL, NULL, NULL, NULL)"
+        )
+        db.query("SELECT COUNT(*) FROM day_entries WHERE dateUtc = 1700000000000").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(2, c.getInt(0))
+        }
+        db.query("SELECT entryId FROM active_session WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertTrue(c.isNull(0))
+        }
+        db.close()
+    }
 }

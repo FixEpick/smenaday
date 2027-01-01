@@ -130,6 +130,45 @@ class ProfileQrCodecTest {
     }
 
     @Test
+    fun `несколько слотов одного дня сохраняют sortOrder и breakMinutes`() {
+        val original = sampleTransfer(
+            overrides = listOf(
+                OverrideDto(
+                    dateUtc = 1_700_000_000_000L,
+                    shiftTypeIndex = 0,
+                    customStartTime = "08:00",
+                    customEndTime = "12:00",
+                    manualAlarmTime = null,
+                    breakMinutes = 15,
+                    sortOrder = 0
+                ),
+                OverrideDto(
+                    dateUtc = 1_700_000_000_000L,
+                    shiftTypeIndex = 0,
+                    customStartTime = "14:00",
+                    customEndTime = "18:00",
+                    manualAlarmTime = null,
+                    breakMinutes = 30,
+                    sortOrder = 1
+                )
+            )
+        )
+
+        val payload = ProfileQrCodec.encode(original)
+        assertNotNull(payload)
+        val restored = json.decodeFromString(
+            ProfileExport.serializer(),
+            ProfileQrCodec.decode(payload!!)!!
+        )
+
+        assertEquals(2, restored.overrides.size)
+        assertEquals(0, restored.overrides[0].sortOrder)
+        assertEquals(1, restored.overrides[1].sortOrder)
+        assertEquals(15, restored.overrides[0].breakMinutes)
+        assertEquals(30, restored.overrides[1].breakMinutes)
+    }
+
+    @Test
     fun `старый формат base64 gzip от полного json поддерживается`() {
         val original = sampleTransfer()
         val raw = json.encodeToString(ProfileExport.serializer(), original)

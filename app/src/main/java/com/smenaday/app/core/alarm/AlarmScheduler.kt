@@ -9,6 +9,7 @@ import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.datastore.UiSettingsRepository
 import com.smenaday.app.core.datastore.activeProfileFlow
 import com.smenaday.app.core.domain.DateTimeConverters
+import com.smenaday.app.core.domain.EffectiveDay
 import com.smenaday.app.core.domain.ShiftCalculator
 import com.smenaday.app.core.model.domain.ShiftPattern
 import com.smenaday.app.core.model.domain.ShiftType
@@ -22,8 +23,9 @@ import java.time.ZoneId
  * Планирует ближайший будильник через [AlarmManager.setAlarmClock] —
  * пробивает Doze и показывает иконку будильника в статус-баре.
  *
- * Время будильника: manualAlarmTime из DayOverride, иначе
- * startTime смены минус alarmMinutesBefore из ShiftType (по умолчанию 60).
+ * Время будильника: manualAlarmTime слота day_entries, иначе
+ * startTime слота минус alarmMinutesBefore из ShiftType (по умолчанию 60).
+ * При нескольких слотах в дне выбирается ближайший будущий будильник.
  */
 object AlarmScheduler {
 
@@ -52,8 +54,8 @@ object AlarmScheduler {
         val patternEntity = db.shiftPatternDao().getByProfileId(profile.id).first()
         val shiftTypes = db.shiftTypeDao().getShiftTypes(profile.id).first()
             .map { it.toDomain() }
-        val overrides = db.dayOverrideDao()
-            .getOverridesForMonth(profile.id, 0L, Long.MAX_VALUE).first()
+        val overrides = db.dayEntryDao()
+            .getEntriesForMonth(profile.id, 0L, Long.MAX_VALUE).first()
             .map { it.toDomain() }
 
         if (patternEntity == null) {
@@ -67,45 +69,60 @@ object AlarmScheduler {
 
         for (offset in 0..LOOKAHEAD_DAYS) {
             val date = today.plusDays(offset.toLong())
-            val effective = ShiftCalculator.getEffectiveDay(
+            val plan = ShiftCalculator.getDayPlan(
                 profileId = profile.id,
                 date = date,
                 pattern = pattern,
                 overrides = overrides,
                 shiftTypes = shiftTypes
             )
-            if (!effective.isWorking) continue
-
-            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
-            val override = overrides.firstOrNull { it.dateUtc == dateUtc }
-            val shiftType = effective.shiftTypeId?.let { id ->
-                shiftTypes.firstOrNull { it.id == id }
+            val candidates = plan.workingEntries.mapNotNull { slot ->
+                alarmCandidate(date, slot, shiftTypes, now)
             }
-            val minutesBefore = shiftType?.alarmMinutesBefore ?: DEFAULT_MINUTES_BEFORE
-
-            val alarmTime: LocalTime? = DateTimeConverters.parseTime(override?.manualAlarmTime)
-                ?: effective.startTime?.minusMinutes(minutesBefore.toLong())
-            val shiftStart = effective.startDateTime() ?: continue
-            val alarmDateTime = alarmTime?.let { date.atTime(it) } ?: continue
-
-            if (!alarmDateTime.isAfter(now)) continue
-
-            val triggerAt = alarmDateTime
+            val best = candidates.minByOrNull { it.alarmDateTime } ?: continue
+            val triggerAt = best.alarmDateTime
                 .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val shiftStartMillis = shiftStart
-                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val minutesToShift = ((shiftStartMillis - System.currentTimeMillis()) / 60_000L)
+            val minutesToShift = ((best.shiftStartMillis - System.currentTimeMillis()) / 60_000L)
                 .toInt().coerceAtLeast(0)
 
-            setAlarm(appContext, triggerAt, shiftStartMillis, minutesToShift)
+            setAlarm(appContext, triggerAt, best.shiftStartMillis, minutesToShift)
             android.util.Log.i(
                 "AlarmScheduler",
-                "Alarm set: $alarmDateTime (trigger=$triggerAt, shiftStart=$shiftStartMillis)"
+                "Alarm set: ${best.alarmDateTime} (trigger=$triggerAt, shiftStart=${best.shiftStartMillis})"
             )
             return
         }
         // Нет будущих рабочих смен — снимаем будильник.
         cancelAlarm(appContext)
+    }
+
+    private data class AlarmCandidate(
+        val alarmDateTime: LocalDateTime,
+        val shiftStartMillis: Long
+    )
+
+    /** Ближайший будущий будильник для одного слота; null — слот уже прошёл. */
+    private fun alarmCandidate(
+        date: LocalDate,
+        slot: EffectiveDay,
+        shiftTypes: List<ShiftType>,
+        now: LocalDateTime
+    ): AlarmCandidate? {
+        val shiftType = slot.shiftTypeId?.let { id -> shiftTypes.firstOrNull { it.id == id } }
+        val minutesBefore = shiftType?.alarmMinutesBefore ?: DEFAULT_MINUTES_BEFORE
+        val alarmTime: LocalTime? = DateTimeConverters.parseTime(slot.manualAlarmTime)
+            ?: slot.startTime?.minusMinutes(minutesBefore.toLong())
+        val shiftStart = slot.startDateTime()
+        val alarmDateTime = alarmTime?.let { date.atTime(it) }
+        return if (shiftStart != null && alarmDateTime != null && alarmDateTime.isAfter(now)) {
+            AlarmCandidate(
+                alarmDateTime = alarmDateTime,
+                shiftStartMillis = shiftStart
+                    .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            )
+        } else {
+            null
+        }
     }
 
     private fun setAlarm(
@@ -180,11 +197,11 @@ object AlarmScheduler {
         defaultBreakMinutes = defaultBreakMinutes
     )
 
-    private fun com.smenaday.app.core.database.entity.DayOverrideEntity.toDomain() =
-        com.smenaday.app.core.model.domain.DayOverride(
-            id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
-            customStartTime = customStartTime, customEndTime = customEndTime,
-            manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount,
-            breakMinutes = breakMinutes
+    private fun com.smenaday.app.core.database.entity.DayEntryEntity.toDomain() =
+        com.smenaday.app.core.model.domain.DayEntry(
+            id = id, profileId = profileId, dateUtc = dateUtc, sortOrder = sortOrder,
+            shiftTypeId = shiftTypeId, customStartTime = customStartTime,
+            customEndTime = customEndTime, manualAlarmTime = manualAlarmTime,
+            customPayAmount = customPayAmount, breakMinutes = breakMinutes
         )
 }

@@ -1,9 +1,9 @@
 package com.smenaday.app.core.database
 
-import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.DayEntryEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
-import com.smenaday.app.core.model.domain.DayOverride
+import com.smenaday.app.core.model.domain.DayEntry
 import com.smenaday.app.core.model.domain.ShiftPattern
 import com.smenaday.app.core.model.domain.ShiftType
 
@@ -41,10 +41,11 @@ internal fun ShiftTypeEntity.toDomain(): ShiftType = ShiftType(
     defaultBreakMinutes = defaultBreakMinutes
 )
 
-internal fun DayOverrideEntity.toDomain(): DayOverride = DayOverride(
+internal fun DayEntryEntity.toDomain(): DayEntry = DayEntry(
     id = id,
     profileId = profileId,
     dateUtc = dateUtc,
+    sortOrder = sortOrder,
     shiftTypeId = shiftTypeId,
     customStartTime = customStartTime,
     customEndTime = customEndTime,

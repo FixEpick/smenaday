@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.smenaday.app.core.alarm.AlarmScheduler
 import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.database.entity.ActiveSessionEntity
-import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.DayEntryEntity
 import com.smenaday.app.core.database.entity.NoteEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
@@ -20,8 +20,10 @@ import com.smenaday.app.core.domain.CurrentShiftResolver
 import com.smenaday.app.core.domain.StatsCalculator
 import com.smenaday.app.core.domain.StatsPeriod
 import com.smenaday.app.core.domain.DateTimeConverters
+import com.smenaday.app.core.domain.DayPlan
 import com.smenaday.app.core.domain.EffectiveDay
 import com.smenaday.app.core.domain.ShiftCalculator
+import com.smenaday.app.core.domain.WORKING_CATEGORIES
 import com.smenaday.app.core.export.MonthPdfExporter
 import com.smenaday.app.core.export.PdfDayCell
 import com.smenaday.app.core.export.PdfLegendItem
@@ -32,7 +34,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.toColorInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import com.smenaday.app.core.model.domain.DayOverride
+import com.smenaday.app.core.model.domain.DayEntry
 import com.smenaday.app.core.model.domain.Note
 import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.core.model.domain.ProfileSettings
@@ -66,72 +68,11 @@ private const val MIDNIGHT_MIN_DELAY_MS = 1_000L
 /** Интервал сверки системной даты: ручная смена даты/пояса не шлёт ON_RESUME. */
 private const val DATE_WATCH_INTERVAL_MS = 30_000L
 
-data class CalendarUiState(
-    val isLoading: Boolean = true,
-    val month: YearMonth? = null,
-    /** Смена на сегодня (идёт сейчас или запланирована на сегодня). */
-    val currentShift: EffectiveDay? = null,
-    /** Идёт ли сегодняшняя смена прямо сейчас. */
-    val currentShiftRunning: Boolean = false,
-    /** Следующая рабочая смена после сегодняшней. */
-    val nextShift: EffectiveDay? = null,
-    val overlayName: String? = null,
-    val overlayCurrentShift: EffectiveDay? = null,
-    val overlayCurrentShiftRunning: Boolean = false,
-    val overlayNextShift: EffectiveDay? = null
-)
-
-/** Кэш доменных данных для построения сетки месяца. */
-data class CalendarCache(
-    val profile: Profile,
-    val pattern: ShiftPattern,
-    val shiftTypes: List<ShiftType>,
-    val overrides: List<DayOverride>,
-    val notes: Map<LocalDate, List<Note>> = emptyMap(),
-    val reminderDates: Set<LocalDate> = emptySet()
-)
-
-data class DayCell(
-    val date: LocalDate,
-    val dayOfMonth: Int,
-    val effective: EffectiveDay?,
-    val isToday: Boolean,
-    val isWeekend: Boolean,
-    val inCurrentMonth: Boolean,
-    val hasNotes: Boolean = false,
-    val hasReminders: Boolean = false,
-    val colorHex: String? = null,
-    val overlayColorHex: String? = null
-)
-
-/** Состояние нижнего меню для выбранного дня. */
-data class DaySheetState(
-    val date: LocalDate,
-    val effective: EffectiveDay?,
-    val override: DayOverride?,
-    val notes: List<Note>,
-    val reminders: List<Reminder> = emptyList(),
-    /** Категория по циклу паттерна (без учёта override). */
-    val cycleCategory: ShiftCategory? = null,
-    /** Категория, выбранная в override (null — override нет). */
-    val overrideCategory: ShiftCategory? = null,
-    /** Символ валюты профиля — для подсказки «По умолчанию: …» в поле оплаты. */
-    val currencySymbol: String = "₽"
-)
-
-/** Ключ LRU-кэша сеток месяцев. [today] входит в ключ: иначе процесс,
- *  проживший ночь, отдаёт из кэша подсветку вчерашнего дня. */
-internal data class MonthCellsKey(
-    val cache: CalendarCache,
-    val overlay: CalendarCache?,
-    val month: YearMonth,
-    val today: LocalDate
-)
-
 class CalendarViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
     private val uiSettingsRepository = UiSettingsRepository(application)
+    private val dayEntryStore = DayEntryStore(db.dayEntryDao())
 
     // ---------- Текущая дата ----------
 
@@ -247,7 +188,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     private val overlayOverridesFlow = overlayIdFlow.flatMapLatest { id ->
         if (id == null) flowOf(emptyList())
-        else db.dayOverrideDao().getOverridesForMonth(id, 0L, Long.MAX_VALUE)
+        else db.dayEntryDao().getEntriesForMonth(id, 0L, Long.MAX_VALUE)
     }
 
     /** Кэш данных профиля-оверлея (null — оверлей выключен или нет паттерна). */
@@ -294,7 +235,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     private val overridesFlow = profileFlow.flatMapLatest { p ->
         if (p == null) flowOf(emptyList())
-        else db.dayOverrideDao().getOverridesForMonth(p.id, 0L, Long.MAX_VALUE)
+        else db.dayEntryDao().getEntriesForMonth(p.id, 0L, Long.MAX_VALUE)
     }
 
     private val currentMonthRef = MutableStateFlow(YearMonth.now())
@@ -378,29 +319,34 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         if (date == null || c == null) {
             null
         } else {
-            val effective = ShiftCalculator.getEffectiveDay(
+            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+            val plan = ShiftCalculator.getDayPlan(
                 profileId = c.profile.id,
                 date = date,
                 pattern = c.pattern,
                 overrides = c.overrides,
                 shiftTypes = c.shiftTypes
             )
-            val dayOverride = c.overrides.firstOrNull {
-                it.dateUtc == DateTimeConverters.localDateToUtcMillis(date)
+            val rawEntries = c.overrides
+                .filter { it.dateUtc == dateUtc }
+                .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+            val entriesById = rawEntries.associateBy { it.id }
+            val slots = plan.entries.map { effective ->
+                DaySlot(
+                    effective = effective,
+                    entry = effective.entryId?.let { entriesById[it] }
+                )
             }
             DaySheetState(
                 date = date,
-                effective = effective,
-                override = dayOverride,
+                plan = plan,
+                slots = slots,
                 notes = c.notes[date].orEmpty(),
                 reminders = reminders
-                    .filter { it.dateUtc == DateTimeConverters.localDateToUtcMillis(date) }
+                    .filter { it.dateUtc == dateUtc }
                     .map { it.toDomain() },
                 cycleCategory = c.pattern?.let {
                     ShiftCalculator.cycleCategory(date, it)
-                },
-                overrideCategory = dayOverride?.shiftTypeId?.let { id ->
-                    c.shiftTypes.firstOrNull { it.id == id }?.category
                 },
                 currencySymbol = settings?.currencySymbol ?: "₽"
             )
@@ -496,72 +442,161 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         _openDateRequest.value = null
     }
 
-    private suspend fun upsertOverride(
-        date: LocalDate,
-        shiftTypeId: Long,
-        customStartTime: String?,
-        customEndTime: String?,
-        manualAlarmTime: String?,
-        customPayAmount: Double? = null,
-        breakMinutes: Int? = null
-    ) {
-        val c = cache.value ?: return
+    private fun dayPlan(c: CalendarCache, date: LocalDate): DayPlan =
+        ShiftCalculator.getDayPlan(
+            c.profile.id, date, c.pattern, c.overrides, c.shiftTypes
+        )
+
+    private fun fallbackSlotShiftTypeId(c: CalendarCache, date: LocalDate): Long? =
+        dayPlan(c, date).primary?.shiftTypeId
+
+    /**
+     * Если день ещё не имеет записей, но в цикле есть рабочий слот —
+     * материализуем его, чтобы «+ Добавить смену» не потеряла слот цикла.
+     */
+    private suspend fun materializeCycleSlot(c: CalendarCache, date: LocalDate) {
         val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
-        val existing = c.overrides.firstOrNull { it.dateUtc == dateUtc }
-        val resolvedBreak = breakMinutes ?: existing?.breakMinutes
-        if (existing != null) {
-            db.dayOverrideDao().update(
-                DayOverrideEntity(
-                    id = existing.id,
-                    profileId = c.profile.id,
-                    dateUtc = dateUtc,
-                    shiftTypeId = shiftTypeId,
-                    customStartTime = customStartTime,
-                    customEndTime = customEndTime,
-                    manualAlarmTime = manualAlarmTime,
-                    customPayAmount = customPayAmount,
-                    breakMinutes = resolvedBreak
-                )
-            )
-        } else {
-            db.dayOverrideDao().insert(
-                DayOverrideEntity(
-                    profileId = c.profile.id,
-                    dateUtc = dateUtc,
-                    shiftTypeId = shiftTypeId,
-                    customStartTime = customStartTime,
-                    customEndTime = customEndTime,
-                    manualAlarmTime = manualAlarmTime,
-                    customPayAmount = customPayAmount,
-                    breakMinutes = resolvedBreak
-                )
-            )
+        val hasEntries = c.overrides.any { it.dateUtc == dateUtc }
+        val primary = if (hasEntries) null else dayPlan(c, date).primary
+        val typeId = primary?.takeIf { it.isWorking }?.shiftTypeId
+        if (typeId != null) {
+            dayEntryStore.addEntry(c.profile.id, dateUtc, typeId)
         }
     }
 
-    fun onBreakMinutesSet(date: LocalDate, breakMinutes: Int?) {
+    private fun isSameAsCycleSlot(plan: DayPlan, category: ShiftCategory, typeId: Long): Boolean {
+        val primary = plan.primary ?: return false
+        return primary.category == category && primary.shiftTypeId == typeId
+    }
+
+    /** «+ Добавить смену»: добавляет новый слот в конец дня. */
+    fun onAddSlot(date: LocalDate) {
         viewModelScope.launch {
             val c = cache.value ?: return@launch
             val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
-            val existing = c.overrides.firstOrNull { it.dateUtc == dateUtc }
-            val shiftTypeId = existing?.shiftTypeId
-                ?: c.shiftTypes.firstOrNull {
-                    it.category == ShiftCalculator.getEffectiveDay(
-                        c.profile.id, date, c.pattern, c.overrides, c.shiftTypes
-                    ).category
-                }?.id
-                ?: return@launch
+            materializeCycleSlot(c, date)
+            val defaultType = c.shiftTypes.firstOrNull {
+                it.category in WORKING_CATEGORIES
+            } ?: c.shiftTypes.firstOrNull() ?: return@launch
+            dayEntryStore.addEntry(c.profile.id, dateUtc, defaultType.id)
+            rescheduleAlarms()
+        }
+    }
+
+    /** Удаляет один слот; если слотов не осталось — день вернётся к циклу. */
+    fun onDeleteSlot(entryId: Long) {
+        viewModelScope.launch {
+            dayEntryStore.deleteEntry(entryId)
+            rescheduleAlarms()
+        }
+    }
+
+    /** Смена типа конкретного слота (entryId = null — редактирование слота цикла). */
+    fun onSlotShiftSelected(date: LocalDate, entryId: Long?, category: ShiftCategory) {
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            val shiftType = c.shiftTypes.firstOrNull { it.category == category } ?: return@launch
+            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+            val plan = dayPlan(c, date)
+            if (entryId == null && isSameAsCycleSlot(plan, category, shiftType.id)) {
+                return@launch
+            }
+            val fallback = fallbackSlotShiftTypeId(c, date) ?: shiftType.id
+            dayEntryStore.mutate(
+                entryId = entryId,
+                profileId = c.profile.id,
+                dateUtc = dateUtc,
+                fallbackShiftTypeId = fallback,
+                createIfMissing = true
+            ) { entry ->
+                // При смене категории сбрасываем кастомное время, остальное сохраняем
+                if (entry.shiftTypeId != shiftType.id) {
+                    entry.copy(
+                        shiftTypeId = shiftType.id,
+                        customStartTime = null,
+                        customEndTime = null
+                    )
+                } else {
+                    entry.copy(shiftTypeId = shiftType.id)
+                }
+            }
+            rescheduleAlarms()
+        }
+    }
+
+    fun onSlotTimeCustomized(
+        date: LocalDate,
+        entryId: Long?,
+        start: String?,
+        end: String?
+    ) {
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+            val hasEntries = c.overrides.any { it.dateUtc == dateUtc }
+            val hasCustomRange = start != null || end != null
+            if (entryId == null && !hasEntries && !hasCustomRange) return@launch
+            val fallback = fallbackSlotShiftTypeId(c, date)
+            dayEntryStore.mutate(
+                entryId = entryId,
+                profileId = c.profile.id,
+                dateUtc = dateUtc,
+                fallbackShiftTypeId = fallback,
+                createIfMissing = start != null || end != null
+            ) { entry -> entry.copy(customStartTime = start, customEndTime = end) }
+            rescheduleAlarms()
+        }
+    }
+
+    fun onSlotBreakMinutesSet(date: LocalDate, entryId: Long?, breakMinutes: Int?) {
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
             val value = breakMinutes?.takeIf { it >= 0 }
-            if (value == null && existing?.breakMinutes == null) return@launch
-            upsertOverride(
-                date = date,
-                shiftTypeId = shiftTypeId,
-                customStartTime = existing?.customStartTime,
-                customEndTime = existing?.customEndTime,
-                manualAlarmTime = existing?.manualAlarmTime,
-                customPayAmount = existing?.customPayAmount,
-                breakMinutes = value
-            )
+            val hasEntries = c.overrides.any { it.dateUtc == dateUtc }
+            if (entryId == null && value == null && !hasEntries) return@launch
+            dayEntryStore.mutate(
+                entryId = entryId,
+                profileId = c.profile.id,
+                dateUtc = dateUtc,
+                fallbackShiftTypeId = fallbackSlotShiftTypeId(c, date),
+                createIfMissing = value != null
+            ) { entry -> entry.copy(breakMinutes = value) }
+            rescheduleAlarms()
+        }
+    }
+
+    fun onSlotCustomPaySet(date: LocalDate, entryId: Long?, amount: Double?) {
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+            val value = amount?.takeIf { it > 0.0 }
+            val hasEntries = c.overrides.any { it.dateUtc == dateUtc }
+            if (entryId == null && value == null && !hasEntries) return@launch
+            dayEntryStore.mutate(
+                entryId = entryId,
+                profileId = c.profile.id,
+                dateUtc = dateUtc,
+                fallbackShiftTypeId = fallbackSlotShiftTypeId(c, date),
+                createIfMissing = value != null
+            ) { entry -> entry.copy(customPayAmount = value) }
+            rescheduleAlarms()
+        }
+    }
+
+    fun onSlotAlarmSet(date: LocalDate, entryId: Long?, time: String?) {
+        viewModelScope.launch {
+            val c = cache.value ?: return@launch
+            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+            val hasEntries = c.overrides.any { it.dateUtc == dateUtc }
+            if (entryId == null && time == null && !hasEntries) return@launch
+            dayEntryStore.mutate(
+                entryId = entryId,
+                profileId = c.profile.id,
+                dateUtc = dateUtc,
+                fallbackShiftTypeId = fallbackSlotShiftTypeId(c, date),
+                createIfMissing = time != null
+            ) { entry -> entry.copy(manualAlarmTime = time) }
             rescheduleAlarms()
         }
     }
@@ -573,88 +608,6 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             AlarmScheduler.scheduleNextAlarm(app)
             ReminderScheduler.scheduleAll(app)
             WidgetScheduler.scheduleNow(app)
-        }
-    }
-
-    /** Смена типа дня. Если override уже есть — обновляем, иначе создаём. */
-    fun onShiftSelected(date: LocalDate, category: ShiftCategory) {
-        viewModelScope.launch {
-            val c = cache.value ?: return@launch
-            val shiftType = c.shiftTypes.firstOrNull { it.category == category } ?: return@launch
-            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
-            val existing = c.overrides.firstOrNull { it.dateUtc == dateUtc }
-            // Повторный тап по типу, который уже даёт цикл, — не создаём override
-            if (existing == null &&
-                ShiftCalculator.getEffectiveDay(
-                    c.profile.id, date, c.pattern, c.overrides, c.shiftTypes
-                ).category == category
-            ) {
-                return@launch
-            }
-            // При смене категории сбрасываем кастомное время, будильник сохраняем
-            upsertOverride(
-                date = date,
-                shiftTypeId = shiftType.id,
-                customStartTime = null,
-                customEndTime = null,
-                manualAlarmTime = existing?.manualAlarmTime,
-                customPayAmount = existing?.customPayAmount
-            )
-            rescheduleAlarms()
-        }
-    }
-
-    /** Кастомное время смены (null — вернуться к дефолту типа). */
-    fun onTimeCustomized(date: LocalDate, start: String?, end: String?) {
-        viewModelScope.launch {
-            val c = cache.value ?: return@launch
-            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
-            val existing = c.overrides.firstOrNull { it.dateUtc == dateUtc }
-            val shiftTypeId = existing?.shiftTypeId
-                ?: c.shiftTypes.firstOrNull {
-                    it.category == ShiftCalculator.getEffectiveDay(
-                        c.profile.id, date, c.pattern, c.overrides, c.shiftTypes
-                    ).category
-                }?.id
-                ?: return@launch
-            // null-время без существующего override — день и так на дефолте, override не нужен
-            if (start == null && end == null && existing == null) return@launch
-            upsertOverride(
-                date = date,
-                shiftTypeId = shiftTypeId,
-                customStartTime = start,
-                customEndTime = end,
-                manualAlarmTime = existing?.manualAlarmTime,
-                customPayAmount = existing?.customPayAmount
-            )
-            rescheduleAlarms()
-        }
-    }
-
-    /** null — будильник по правилу (alarmMinutesBefore), иначе "HH:mm". */
-    fun onAlarmSet(date: LocalDate, time: String?) {
-        viewModelScope.launch {
-            val c = cache.value ?: return@launch
-            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
-            val existing = c.overrides.firstOrNull { it.dateUtc == dateUtc }
-            val shiftTypeId = existing?.shiftTypeId
-                ?: c.shiftTypes.firstOrNull {
-                    it.category == ShiftCalculator.getEffectiveDay(
-                        c.profile.id, date, c.pattern, c.overrides, c.shiftTypes
-                    ).category
-                }?.id
-                ?: return@launch
-            // «По правилу» при отсутствии override — уже так, override не создаём
-            if (time == null && existing?.manualAlarmTime == null) return@launch
-            upsertOverride(
-                date = date,
-                shiftTypeId = shiftTypeId,
-                customStartTime = existing?.customStartTime,
-                customEndTime = existing?.customEndTime,
-                manualAlarmTime = time,
-                customPayAmount = existing?.customPayAmount
-            )
-            rescheduleAlarms()
         }
     }
 
@@ -691,56 +644,12 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Удаляет DayOverride — день возвращается к паттерну цикла. */
+    /** Удаляет все слоты дня — день возвращается к паттерну цикла. */
     fun onResetToCycleClicked(date: LocalDate) {
         viewModelScope.launch {
             val c = cache.value ?: return@launch
-            val existing = c.overrides.firstOrNull {
-                it.dateUtc == DateTimeConverters.localDateToUtcMillis(date)
-            } ?: return@launch
-            db.dayOverrideDao().delete(
-                DayOverrideEntity(
-                    id = existing.id,
-                    profileId = c.profile.id,
-                    dateUtc = existing.dateUtc,
-                    shiftTypeId = existing.shiftTypeId,
-                    customStartTime = existing.customStartTime,
-                    customEndTime = existing.customEndTime,
-                    manualAlarmTime = existing.manualAlarmTime,
-                    customPayAmount = existing.customPayAmount
-                )
-            )
-            rescheduleAlarms()
-        }
-    }
-
-    /**
-     * Своя оплата за конкретный день (null/<=0 — вернуться к ставке типа смены).
-     * Создаёт override при необходимости.
-     */
-    fun onCustomPaySet(date: LocalDate, amount: Double?) {
-        viewModelScope.launch {
-            val c = cache.value ?: return@launch
             val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
-            val existing = c.overrides.firstOrNull { it.dateUtc == dateUtc }
-            val shiftTypeId = existing?.shiftTypeId
-                ?: c.shiftTypes.firstOrNull {
-                    it.category == ShiftCalculator.getEffectiveDay(
-                        c.profile.id, date, c.pattern, c.overrides, c.shiftTypes
-                    ).category
-                }?.id
-                ?: return@launch
-            val value = amount?.takeIf { it > 0.0 }
-            // Пустое значение и нет override — уже дефолт, ничего не делаем
-            if (value == null && existing?.customPayAmount == null) return@launch
-            upsertOverride(
-                date = date,
-                shiftTypeId = shiftTypeId,
-                customStartTime = existing?.customStartTime,
-                customEndTime = existing?.customEndTime,
-                manualAlarmTime = existing?.manualAlarmTime,
-                customPayAmount = value
-            )
+            dayEntryStore.deleteDate(c.profile.id, dateUtc)
             rescheduleAlarms()
         }
     }
@@ -834,19 +743,20 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         }
         for (d in 1..daysInMonth) {
             val date = yearMonth.atDay(d)
-            val effective = ShiftCalculator.getEffectiveDay(
+            val plan = ShiftCalculator.getDayPlan(
                 profileId = c.profile.id,
                 date = date,
                 pattern = c.pattern,
                 overrides = c.overrides,
                 shiftTypes = c.shiftTypes
             )
+            val effective = plan.primary
             val typeColor = effective?.shiftTypeId?.let { id ->
                 c.shiftTypes.firstOrNull { it.id == id }?.color
             }
             // Смена профиля-оверлея на ту же дату (если включён)
-            val overlayEffective = overlay?.let {
-                ShiftCalculator.getEffectiveDay(
+            val overlayPlan = overlay?.let {
+                ShiftCalculator.getDayPlan(
                     profileId = it.profile.id,
                     date = date,
                     pattern = it.pattern,
@@ -864,7 +774,11 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 hasNotes = !c.notes[date].isNullOrEmpty(),
                 hasReminders = date in c.reminderDates,
                 colorHex = typeColor,
-                overlayColorHex = overlayColorHex(overlayEffective, overlay?.shiftTypes.orEmpty())
+                overlayColorHex = overlayColorHex(
+                    overlayPlan?.primary,
+                    overlay?.shiftTypes.orEmpty()
+                ),
+                slotCount = plan.workingSlotCount
             )
         }
         // Хвост до кратного 7
@@ -952,8 +866,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             .getByProfileId(profileEntity.id).first() ?: return null
         val types = db.shiftTypeDao().getShiftTypes(profileEntity.id).first()
             .map { it.toDomain() }
-        val overrides = db.dayOverrideDao()
-            .getOverridesForMonth(profileEntity.id, 0L, Long.MAX_VALUE).first()
+        val overrides = db.dayEntryDao()
+            .getEntriesForMonth(profileEntity.id, 0L, Long.MAX_VALUE).first()
             .map { it.toDomain() }
         val settings = db.profileSettingsDao()
             .getByProfileId(profileEntity.id).first()?.toDomain()
@@ -995,7 +909,8 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 isToday = cell.isToday,
                 isWeekend = cell.isWeekend,
                 shiftColor = if (cell.effective?.category == ShiftCategory.OFF) null else colorInt,
-                isOff = cell.effective?.category == ShiftCategory.OFF
+                isOff = cell.effective?.category == ShiftCategory.OFF,
+                slotCount = cell.slotCount
             )
         }
         val legend = types.map { t ->
@@ -1066,11 +981,11 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         defaultBreakMinutes = defaultBreakMinutes
     )
 
-    private fun DayOverrideEntity.toDomain() = DayOverride(
-        id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
-        customStartTime = customStartTime, customEndTime = customEndTime,
-        manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount,
-        breakMinutes = breakMinutes
+    private fun DayEntryEntity.toDomain() = DayEntry(
+        id = id, profileId = profileId, dateUtc = dateUtc, sortOrder = sortOrder,
+        shiftTypeId = shiftTypeId, customStartTime = customStartTime,
+        customEndTime = customEndTime, manualAlarmTime = manualAlarmTime,
+        customPayAmount = customPayAmount, breakMinutes = breakMinutes
     )
 
     private fun NoteEntity.toDomain() = Note(

@@ -1,18 +1,23 @@
 package com.smenaday.app.core.model.domain
 
-data class DayOverride(
+data class DayEntry(
     val id: Long = 0,
     val profileId: Long,
     val dateUtc: Long,
+    /** Порядок слота внутри дня. */
+    val sortOrder: Int = 0,
     val shiftTypeId: Long,
     val customStartTime: String?,
     val customEndTime: String?,
     val manualAlarmTime: String?,
-    /** Своя оплата за этот день (null — стандартная ставка типа смены). */
+    /** Своя оплата за этот слот (null — стандартная ставка типа смены). */
     val customPayAmount: Double? = null,
-    /** Перерыв на этот день в минутах (null — брать defaultBreakMinutes из типа смены). */
+    /** Перерыв на этот слот в минутах (null — брать defaultBreakMinutes из типа смены). */
     val breakMinutes: Int? = null
 )
+
+/** Старое имя модели для обратной совместимости внутри кода и тестов. */
+typealias DayOverride = DayEntry
 
 data class Note(
     val id: Long = 0,

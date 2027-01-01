@@ -116,6 +116,11 @@
 
     <!-- Day bottom sheet -->
     <string name="day_type">Day type</string>
+    <string name="day_slots">Day shifts</string>
+    <string name="day_slot_title">Shift %1$d</string>
+    <string name="day_slot_from_cycle">from cycle</string>
+    <string name="day_slot_add">Add shift</string>
+    <string name="day_slot_delete">Delete shift</string>
     <string name="current_type">Current type: %1$s</string>
     <string name="time_label">Time: %1$s - %2$s</string>
     <string name="time_range">%1$s – %2$s</string>

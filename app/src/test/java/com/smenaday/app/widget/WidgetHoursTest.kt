@@ -1,5 +1,6 @@
 package com.smenaday.app.widget
 
+import com.smenaday.app.core.domain.DayPlan
 import com.smenaday.app.core.domain.EffectiveDay
 import com.smenaday.app.core.model.ShiftCategory
 import org.junit.Assert.assertEquals
@@ -68,18 +69,31 @@ class WidgetHoursTest {
     }
 
     @Test
-    fun `week hours sum all days`() {
+    fun `week hours sum all days and slots`() {
+        val dayOne = date
+        val dayTwo = date.plusDays(1)
+        val dayThree = date.plusDays(2)
+        val off = EffectiveDay(
+            date = dayThree,
+            category = ShiftCategory.OFF,
+            shiftTypeId = null,
+            startTime = null,
+            endTime = null,
+            isOvernight = false
+        )
         val week = listOf(
-            date to day(LocalTime.of(9, 0), LocalTime.of(18, 0), 60),
-            date.plusDays(1) to day(LocalTime.of(22, 0), LocalTime.of(6, 0), 30, true),
-            date.plusDays(2) to EffectiveDay(
-                date = date.plusDays(2),
-                category = ShiftCategory.OFF,
-                shiftTypeId = null,
-                startTime = null,
-                endTime = null,
-                isOvernight = false
-            )
+            dayOne to DayPlan(
+                dayOne,
+                listOf(
+                    day(LocalTime.of(9, 0), LocalTime.of(13, 0)),
+                    day(LocalTime.of(14, 0), LocalTime.of(18, 0))
+                )
+            ),
+            dayTwo to DayPlan(
+                dayTwo,
+                listOf(day(LocalTime.of(22, 0), LocalTime.of(6, 0), 30, true))
+            ),
+            dayThree to DayPlan(dayThree, listOf(off))
         )
         assertEquals(15.5, weekHours(week), 0.001)
     }

@@ -110,8 +110,8 @@ object StatsCalculator {
             }
         }
 
-        // Своя оплата за конкретный день (DayOverride.customPayAmount)
-        val overrideByDate = overrides.associateBy { it.dateUtc }
+        // Записи слотов по датам: на день может быть 0..N слотов
+        val entriesByDate = overrides.groupBy { it.dateUtc }
 
         var totalHours = 0.0
         var totalShifts = 0
@@ -123,89 +123,89 @@ object StatsCalculator {
 
         var date = period.startDate
         while (date.isBefore(period.endDateExclusive)) {
-            val effective = ShiftCalculator.getEffectiveDay(
+            val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+            val dayEntries = entriesByDate[dateUtc].orEmpty().associateBy { it.id }
+            val plan = ShiftCalculator.getDayPlan(
                 profileId = profile.id,
                 date = date,
                 pattern = pattern,
                 overrides = overrides,
                 shiftTypes = shiftTypes
             )
-            val shiftType = effective.shiftTypeId?.let { id ->
-                shiftTypes.firstOrNull { it.id == id }
-            }
+            val cycleCat = ShiftCalculator.cycleCategory(date, pattern)
+            for (effective in plan.entries) {
+                val shiftType = effective.shiftTypeId?.let { id ->
+                    shiftTypes.firstOrNull { it.id == id }
+                }
+                if (shiftType != null) {
+                    val dayEntry = effective.entryId?.let { dayEntries[it] }
+                    if (effective.isWorking) {
+                        totalShifts++
+                        val start = effective.startDateTime()!!
+                        val end = effective.endDateTime()!!
+                        val rawMinutes = Duration.between(start, end).toMinutes()
+                        val grossHours = rawMinutes / 60.0
+                        val hours = (rawMinutes - effective.breakMinutes).coerceAtLeast(0) / 60.0
+                        totalHours += hours
 
-            if (shiftType != null) {
-                val dayOverride = overrideByDate[
-                    DateTimeConverters.localDateToUtcMillis(date)
-                ]
-                if (effective.isWorking) {
-                    totalShifts++
-                    val start = effective.startDateTime()!!
-                    val end = effective.endDateTime()!!
-                    val rawMinutes = Duration.between(start, end).toMinutes()
-                    val grossHours = rawMinutes / 60.0
-                    val hours = (rawMinutes - effective.breakMinutes).coerceAtLeast(0) / 60.0
-                    totalHours += hours
-
-                    // Переработка: только ручные «Подработки» (PART_TIME) поверх
-                    // основного графика. Смены цикла (DAY/NIGHT), даже перенесённые
-                    // на выходной день, переработкой не считаются.
-                    if (dayOverride != null && effective.category == ShiftCategory.PART_TIME) {
-                        val cycleCat = ShiftCalculator.cycleCategory(date, pattern)
-                        if (cycleCat != ShiftCategory.PART_TIME) {
+                        // Переработка: только ручные «Подработки» (PART_TIME) поверх
+                        // основного графика. Смены цикла (DAY/NIGHT), даже перенесённые
+                        // на выходной день, переработкой не считаются.
+                        if (dayEntry != null && effective.category == ShiftCategory.PART_TIME &&
+                            cycleCat != ShiftCategory.PART_TIME
+                        ) {
                             overtimeHours += hours
                         }
-                    }
 
-                    // Ночные часы:
-                    //  - «полная ночная смена» (флаг у типа) — все часы смены;
-                    //  - иначе — только пересечение с ночным интервалом (22:00–06:00).
-                    // Оба варианта взаимоисключающие — одни и те же часы
-                    // не могут попасть в ночные дважды. Больше отработанных
-                    // часов смена дать не может, поэтому результат ограничен grossHours.
-                    val shiftNightHours = if (shiftType.isFullNightShift) {
-                        grossHours
-                    } else {
-                        nightOverlapHours(start, end, nightStart, nightEnd)
-                    }.coerceIn(0.0, grossHours)
-                    nightHours += shiftNightHours
+                        // Ночные часы:
+                        //  - «полная ночная смена» (флаг у типа) — все часы смены;
+                        //  - иначе — только пересечение с ночным интервалом (22:00–06:00).
+                        val shiftNightHours = if (shiftType.isFullNightShift) {
+                            grossHours
+                        } else {
+                            nightOverlapHours(start, end, nightStart, nightEnd)
+                        }.coerceIn(0.0, grossHours)
+                        nightHours += shiftNightHours
 
-                    val inSalary = monthlyFixed && shiftType.id in salaryTypeIds
-                    val shiftPay = when {
-                        // Окладные смены копятся после цикла: факт × плановая цена смены
-                        inSalary -> 0.0
-                        // Своя оплата за день (подработка и др.) — приоритет над ставкой типа
-                        dayOverride?.customPayAmount != null -> dayOverride.customPayAmount
-                        // Динамическая цена: оклад / кол-во основных смен в месяце
-                        shiftType.isSalaryDerived -> derivedShiftCostFor(date)
-                        else -> when (shiftType.payMethod) {
-                            PayMethod.HOURLY -> hours * (shiftType.payAmount ?: 0.0)
-                            PayMethod.FIXED_PER_SHIFT -> shiftType.payAmount ?: 0.0
-                            PayMethod.SALARY -> 0.0
-                            PayMethod.NONE -> 0.0
+                        val inSalary = monthlyFixed && shiftType.id in salaryTypeIds
+                        val shiftPay = when {
+                            // Окладные смены копятся после цикла: факт × плановая цена смены
+                            inSalary -> 0.0
+                            // Своя оплата за слот (подработка и др.) — приоритет над ставкой типа
+                            dayEntry?.customPayAmount != null -> dayEntry.customPayAmount
+                            // Динамическая цена: оклад / кол-во основных смен в месяце
+                            shiftType.isSalaryDerived -> derivedShiftCostFor(date)
+                            else -> when (shiftType.payMethod) {
+                                PayMethod.HOURLY -> hours * (shiftType.payAmount ?: 0.0)
+                                PayMethod.FIXED_PER_SHIFT -> shiftType.payAmount ?: 0.0
+                                PayMethod.SALARY -> 0.0
+                                PayMethod.NONE -> 0.0
+                            }
                         }
-                    }
-                    basePay += shiftPay
+                        basePay += shiftPay
 
-                    // В режиме оклада ночная доплата и переработка не начисляются —
-                    // итог за месяц строго равен monthlySalary.
-                    val skipBonuses = inSalary
-                    if (!skipBonuses && shiftType.payMethod == PayMethod.SALARY && !salaryAdded) {
-                        basePay += shiftType.payAmount ?: 0.0
-                        salaryAdded = true
-                    }
-
-                    if (!skipBonuses && shiftNightHours > 0 && shiftType.nightBonusType != NightBonusType.NONE) {
-                        nightPay += when (shiftType.nightBonusType) {
-                            NightBonusType.PERCENT ->
-                                shiftPay * (shiftType.nightBonusValue ?: 0.0) / 100.0
-                            NightBonusType.PER_HOUR ->
-                                shiftNightHours * (shiftType.nightBonusValue ?: 0.0)
-                            NightBonusType.NONE -> 0.0
+                        // В режиме оклада ночная доплата и переработка не начисляются —
+                        // итог за месяц строго равен monthlySalary.
+                        val skipBonuses = inSalary
+                        if (!skipBonuses && shiftType.payMethod == PayMethod.SALARY && !salaryAdded) {
+                            basePay += shiftType.payAmount ?: 0.0
+                            salaryAdded = true
                         }
+
+                        if (!skipBonuses && shiftNightHours > 0 &&
+                            shiftType.nightBonusType != NightBonusType.NONE
+                        ) {
+                            nightPay += when (shiftType.nightBonusType) {
+                                NightBonusType.PERCENT ->
+                                    shiftPay * (shiftType.nightBonusValue ?: 0.0) / 100.0
+                                NightBonusType.PER_HOUR ->
+                                    shiftNightHours * (shiftType.nightBonusValue ?: 0.0)
+                                NightBonusType.NONE -> 0.0
+                            }
+                        }
+                    } else if (shiftType.isPaid) {
+                        basePay += dayEntry?.customPayAmount ?: (shiftType.payAmount ?: 0.0)
                     }
-                } else if (shiftType.isPaid) {
-                    basePay += dayOverride?.customPayAmount ?: (shiftType.payAmount ?: 0.0)
                 }
             }
             date = date.plusDays(1)
@@ -305,16 +305,14 @@ object StatsCalculator {
         var count = 0
         var date = period.startDate
         while (date.isBefore(period.endDateExclusive)) {
-            val effective = ShiftCalculator.getEffectiveDay(
+            val plan = ShiftCalculator.getDayPlan(
                 profileId = profile.id,
                 date = date,
                 pattern = pattern,
                 overrides = overrides,
                 shiftTypes = shiftTypes
             )
-            if (effective.isWorking && effective.shiftTypeId in salaryTypeIds) {
-                count++
-            }
+            count += plan.workingEntries.count { it.shiftTypeId in salaryTypeIds }
             date = date.plusDays(1)
         }
         return count

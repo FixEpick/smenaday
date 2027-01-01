@@ -461,4 +461,52 @@ class StatsCalculatorTest {
         assertEquals(12.0, result.nightHours, 0.001)
         assertEquals(1100.0, result.basePay, 0.001)
     }
+
+    @Test
+    fun `two slots in one day sum hours and pay`() {
+        val pat = pattern(1, "OFF")
+        val day = shiftType(
+            id = 1,
+            category = ShiftCategory.DAY,
+            start = "08:00",
+            end = "12:00",
+            payMethod = PayMethod.HOURLY,
+            payAmount = 100.0
+        )
+        val evening = shiftType(
+            id = 2,
+            category = ShiftCategory.PART_TIME,
+            start = "14:00",
+            end = "18:00",
+            payMethod = PayMethod.HOURLY,
+            payAmount = 200.0
+        )
+        val date = LocalDate.of(2024, 1, 1)
+        val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+        val entries = listOf(
+            com.smenaday.app.core.model.domain.DayOverride(
+                id = 1, profileId = profileId, dateUtc = dateUtc, sortOrder = 0,
+                shiftTypeId = day.id, customStartTime = null,
+                customEndTime = null, manualAlarmTime = null
+            ),
+            com.smenaday.app.core.model.domain.DayOverride(
+                id = 2, profileId = profileId, dateUtc = dateUtc, sortOrder = 1,
+                shiftTypeId = evening.id, customStartTime = null,
+                customEndTime = null, manualAlarmTime = null, breakMinutes = 30
+            )
+        )
+
+        val result = StatsCalculator.calculateStats(
+            period = StatsPeriod(date, date.plusDays(1)),
+            profile = profile(),
+            shiftTypes = listOf(day, evening),
+            pattern = pat,
+            overrides = entries,
+            settings = settings(taxPercent = 0.0)
+        )
+
+        assertEquals(2, result.totalShifts)
+        assertEquals(7.5, result.totalHours, 0.001)
+        assertEquals(4 * 100.0 + 3.5 * 200.0, result.basePay, 0.001)
+    }
 }

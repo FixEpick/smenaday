@@ -18,7 +18,9 @@ data class PdfDayCell(
     /** ARGB-цвет фона смены или null. */
     val shiftColor: Int?,
     /** true — категория «Выходной» (серый фон). */
-    val isOff: Boolean
+    val isOff: Boolean,
+    /** Количество рабочих слотов дня (бейдж рисуется, если > 1). */
+    val slotCount: Int = 0
 )
 
 /** Элемент легенды: цвет + название типа смены. */
@@ -37,6 +39,10 @@ object MonthPdfExporter {
     private const val PAGE_H = 842
     private const val MARGIN = 40f
     private const val COLS = 7
+    private const val BADGE_RADIUS = 8f
+    private const val BADGE_OFFSET = 13f
+    private const val BADGE_TEXT_SIZE = 9f
+    private const val BADGE_BASELINE_OFFSET = 16f
 
     fun buildPdf(
         monthTitle: String,
@@ -77,6 +83,12 @@ object MonthPdfExporter {
             textSize = 12f
         }
         val dayPaintDim = Paint(dayPaint).apply { color = Color.rgb(190, 190, 200) }
+        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = BADGE_TEXT_SIZE
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
         val legendPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(60, 60, 80)
             textSize = 10f
@@ -177,6 +189,18 @@ object MonthPdfExporter {
                     top + 17f,
                     numPaint
                 )
+                if (day.inMonth && day.slotCount > 1) {
+                    val cx = right - BADGE_OFFSET
+                    val cy = top + BADGE_OFFSET
+                    cellFill.color = Color.rgb(25, 118, 210)
+                    canvas.drawCircle(cx, cy, BADGE_RADIUS, cellFill)
+                    canvas.drawText(
+                        day.slotCount.toString(),
+                        cx,
+                        top + BADGE_BASELINE_OFFSET,
+                        badgePaint
+                    )
+                }
             }
         }
 

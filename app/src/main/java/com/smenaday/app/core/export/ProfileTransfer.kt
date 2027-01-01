@@ -4,7 +4,7 @@ import android.content.Context
 import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.datastore.UiSettingsRepository
 import com.smenaday.app.core.datastore.activeProfileFlow
-import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.DayEntryEntity
 import com.smenaday.app.core.database.entity.NoteEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
@@ -136,7 +136,7 @@ object ProfileTransfer {
                             defaultBreakMinutes = it.defaultBreakMinutes
                         )
                     },
-                    overrides = db.dayOverrideDao().getAllByProfile(pid).map {
+                    overrides = db.dayEntryDao().getAllByProfile(pid).map {
                         BackupOverrideDto(
                             id = it.id,
                             dateUtc = it.dateUtc,
@@ -145,7 +145,8 @@ object ProfileTransfer {
                             customEndTime = it.customEndTime,
                             manualAlarmTime = it.manualAlarmTime,
                             customPayAmount = it.customPayAmount,
-                            breakMinutes = it.breakMinutes
+                            breakMinutes = it.breakMinutes,
+                            sortOrder = it.sortOrder
                         )
                     },
                     notes = db.noteDao()
@@ -195,7 +196,7 @@ object ProfileTransfer {
         return try {
             db.withTransaction {
                 // Чистим все таблицы (порядок не важен — FK CASCADE)
-                db.dayOverrideDao().deleteAll()
+                db.dayEntryDao().deleteAll()
                 db.noteDao().deleteAll()
                 db.reminderDao().deleteAll()
                 db.shiftTypeDao().deleteAll()
@@ -263,21 +264,24 @@ object ProfileTransfer {
                                 isPaid = t.isPaid,
                                 paidFixedPerDay = t.paidFixedPerDay,
                                 isFullNightShift = t.isFullNightShift,
-                                isSalaryDerived = t.isSalaryDerived
+                                isSalaryDerived = t.isSalaryDerived,
+                                defaultBreakMinutes = t.defaultBreakMinutes
                             )
                         )
                     }
                     bp.overrides.forEach { o ->
-                        db.dayOverrideDao().insert(
-                            DayOverrideEntity(
+                        db.dayEntryDao().insert(
+                            DayEntryEntity(
                                 id = o.id,
                                 profileId = bp.id,
                                 dateUtc = o.dateUtc,
+                                sortOrder = o.sortOrder,
                                 shiftTypeId = o.shiftTypeId,
                                 customStartTime = o.customStartTime,
                                 customEndTime = o.customEndTime,
                                 manualAlarmTime = o.manualAlarmTime,
-                                customPayAmount = o.customPayAmount
+                                customPayAmount = o.customPayAmount,
+                                breakMinutes = o.breakMinutes
                             )
                         )
                     }
@@ -376,7 +380,7 @@ object ProfileTransfer {
         val settings = db.profileSettingsDao().getByProfileId(pid).first()
         val pattern = db.shiftPatternDao().getByProfileId(pid).first()
         val types = db.shiftTypeDao().getShiftTypes(pid).first()
-        val overrides = db.dayOverrideDao().getAllByProfile(pid)
+        val overrides = db.dayEntryDao().getAllByProfile(pid)
             .filter { overridesFromUtc == null || it.dateUtc >= overridesFromUtc }
 
         // Индекс типа смены в массиве — для связи override -> shiftType
@@ -505,10 +509,11 @@ object ProfileTransfer {
         }
         t.overrides.forEach { o ->
             val typeId = o.shiftTypeIndex?.let { newTypeIds.getOrNull(it) } ?: return@forEach
-            db.dayOverrideDao().insert(
-                DayOverrideEntity(
+            db.dayEntryDao().insert(
+                DayEntryEntity(
                     profileId = pid,
                     dateUtc = o.dateUtc,
+                    sortOrder = o.sortOrder,
                     shiftTypeId = typeId,
                     customStartTime = o.customStartTime,
                     customEndTime = o.customEndTime,
@@ -563,13 +568,14 @@ object ProfileTransfer {
         defaultBreakMinutes = defaultBreakMinutes
     )
 
-    private fun DayOverrideEntity.toDto(typeIndex: Map<Long, Int>) = OverrideDto(
+    private fun DayEntryEntity.toDto(typeIndex: Map<Long, Int>) = OverrideDto(
         dateUtc = dateUtc,
         shiftTypeIndex = typeIndex[shiftTypeId],
         customStartTime = customStartTime,
         customEndTime = customEndTime,
         manualAlarmTime = manualAlarmTime,
         customPayAmount = customPayAmount,
-        breakMinutes = breakMinutes
+        breakMinutes = breakMinutes,
+        sortOrder = sortOrder
     )
 }

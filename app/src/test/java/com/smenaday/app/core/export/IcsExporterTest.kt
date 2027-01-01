@@ -91,4 +91,40 @@ class IcsExporterTest {
         assertEquals(1, ics.split("BEGIN:VEVENT").size - 1)
         assertTrue(ics.contains("DTSTART:20261205T090000"))
     }
+
+    @Test
+    fun `two slots in one day produce two events with unique uids`() {
+        val anchor = DateTimeConverters.localDateToUtcMillis(java.time.LocalDate.of(2026, 12, 1))
+        val pattern = ShiftPattern(
+            id = 1, profileId = 1, anchorDateUtc = anchor,
+            cycleLength = 1, sequence = "OFF"
+        )
+        val types = listOf(
+            shiftType(30, ShiftCategory.DAY, "08:00", "12:00"),
+            shiftType(31, ShiftCategory.PART_TIME, "14:00", "18:00")
+        )
+        val dateUtc = DateTimeConverters.localDateToUtcMillis(java.time.LocalDate.of(2026, 12, 5))
+        val overrides = listOf(
+            DayOverride(
+                id = 1, profileId = 1, dateUtc = dateUtc, sortOrder = 0,
+                shiftTypeId = 30, customStartTime = null, customEndTime = null,
+                manualAlarmTime = null
+            ),
+            DayOverride(
+                id = 2, profileId = 1, dateUtc = dateUtc, sortOrder = 1,
+                shiftTypeId = 31, customStartTime = null, customEndTime = null,
+                manualAlarmTime = null
+            )
+        )
+
+        val ics = IcsExporter.exportMonthToIcs(
+            profile, types, pattern, overrides, YearMonth.of(2026, 12)
+        )
+
+        assertEquals(2, ics.split("BEGIN:VEVENT").size - 1)
+        assertTrue(ics.contains("DTSTART:20261205T080000"))
+        assertTrue(ics.contains("DTSTART:20261205T140000"))
+        val uids = ics.split("\r\n").filter { it.startsWith("UID:") }
+        assertEquals(2, uids.distinct().size)
+    }
 }

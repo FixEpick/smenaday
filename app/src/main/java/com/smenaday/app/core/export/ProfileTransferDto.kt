@@ -12,7 +12,9 @@ import kotlinx.serialization.Serializable
  * DTO для экспорта/импорта профиля.
  * Заметки (Note) и напоминания НЕ экспортируются — они личные.
  * ID записей не переносятся: при импорте генерируются новые,
- * связи override -> shiftType хранятся как индекс в [ProfileExport.shiftTypes].
+ * связи entry -> shiftType хранятся как индекс в [ProfileExport.shiftTypes].
+ * Несколько записей на одну дату — это слоты одного дня (sortOrder).
+ * Старые JSON с одним override на день читаются как один entry с sortOrder = 0.
  */
 @Serializable
 data class ProfileExport(
@@ -87,7 +89,9 @@ data class OverrideDto(
     val customEndTime: String?,
     val manualAlarmTime: String?,
     val customPayAmount: Double? = null,
-    val breakMinutes: Int? = null
+    val breakMinutes: Int? = null,
+    /** Порядок слота внутри дня (старые файлы — 0). */
+    val sortOrder: Int = 0
 )
 
 // ---------- Полный бэкап БД (все таблицы, все профили) ----------
@@ -168,7 +172,9 @@ data class BackupOverrideDto(
     val customEndTime: String?,
     val manualAlarmTime: String?,
     val customPayAmount: Double? = null,
-    val breakMinutes: Int? = null
+    val breakMinutes: Int? = null,
+    /** Порядок слота внутри дня (старые бэкапы — 0). */
+    val sortOrder: Int = 0
 )
 
 @Serializable

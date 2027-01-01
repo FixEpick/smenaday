@@ -49,7 +49,9 @@ internal fun ProfileExport.toQr(): QrProfilePayload = QrProfilePayload(
             s = o.customStartTime,
             e = o.customEndTime,
             al = o.manualAlarmTime,
-            p = o.customPayAmount
+            p = o.customPayAmount,
+            b = o.breakMinutes,
+            so = o.sortOrder
         )
     }
 )
@@ -118,5 +120,7 @@ private fun QrOverride.toDto() = OverrideDto(
     customStartTime = s,
     customEndTime = e,
     manualAlarmTime = al,
-    customPayAmount = p
+    customPayAmount = p,
+    breakMinutes = b,
+    sortOrder = so
 )

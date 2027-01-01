@@ -402,6 +402,25 @@ private fun DayCellView(cell: DayCell, modifier: Modifier = Modifier, onClick: (
                 maxLines = 1
             )
         }
+        // Бейдж количества слотов, если смен в дне больше одной
+        if (cell.inCurrentMonth && cell.slotCount > 1) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(3.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = cell.slotCount.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    maxLines = 1
+                )
+            }
+        }
         // Полоска смены профиля-оверлея внизу ячейки
         cell.overlayColorHex?.let { hex ->
             val overlayColor = runCatching {

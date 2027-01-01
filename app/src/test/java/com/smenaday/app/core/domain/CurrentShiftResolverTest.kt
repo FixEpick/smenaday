@@ -138,6 +138,46 @@ class CurrentShiftResolverTest {
     }
 
     @Test
+    fun `next slot on same day is returned for multi slot day`() {
+        val dayType = nightType().copy(
+            id = 1,
+            category = ShiftCategory.DAY,
+            defaultStartTime = "08:00",
+            defaultEndTime = "12:00"
+        )
+        val eveningType = nightType().copy(
+            id = 3,
+            category = ShiftCategory.PART_TIME,
+            defaultStartTime = "14:00",
+            defaultEndTime = "18:00"
+        )
+        val pat = pattern("OFF")
+        val date = LocalDate.of(2024, 1, 2)
+        val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+        val overrides = listOf(
+            com.smenaday.app.core.model.domain.DayOverride(
+                id = 1, profileId = profileId, dateUtc = dateUtc, sortOrder = 0,
+                shiftTypeId = dayType.id, customStartTime = null,
+                customEndTime = null, manualAlarmTime = null
+            ),
+            com.smenaday.app.core.model.domain.DayOverride(
+                id = 2, profileId = profileId, dateUtc = dateUtc, sortOrder = 1,
+                shiftTypeId = eveningType.id, customStartTime = null,
+                customEndTime = null, manualAlarmTime = null
+            )
+        )
+        val now = LocalDateTime.of(2024, 1, 2, 9, 0)
+
+        val status = CurrentShiftResolver.getTodayStatus(
+            now, profileId, pat, overrides, listOf(dayType, eveningType)
+        )
+
+        assertTrue(status.isRunning)
+        assertEquals(LocalDateTime.of(2024, 1, 2, 8, 0), status.todayShift?.startDateTime())
+        assertEquals(LocalDateTime.of(2024, 1, 2, 14, 0), status.nextShift?.startDateTime())
+    }
+
+    @Test
     fun `no working shifts returns nulls`() {
         val pat = pattern("OFF")
         val now = LocalDateTime.of(2024, 1, 2, 10, 0)

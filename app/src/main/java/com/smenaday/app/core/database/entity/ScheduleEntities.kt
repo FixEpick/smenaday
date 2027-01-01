@@ -6,9 +6,9 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(
-    tableName = "day_overrides",
+    tableName = "day_entries",
     indices = [
-        Index(value = ["profileId", "dateUtc"], unique = true),
+        Index(value = ["profileId", "dateUtc"]),
         Index(value = ["shiftTypeId"])
     ],
     foreignKeys = [
@@ -26,11 +26,12 @@ import androidx.room.PrimaryKey
         )
     ]
 )
-data class DayOverrideEntity(
+data class DayEntryEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
     val profileId: Long,
     val dateUtc: Long,
+    val sortOrder: Int = 0,
     val shiftTypeId: Long,
     val customStartTime: String?,
     val customEndTime: String?,

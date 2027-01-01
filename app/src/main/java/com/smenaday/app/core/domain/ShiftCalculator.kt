@@ -1,71 +1,67 @@
 package com.smenaday.app.core.domain
 
 import com.smenaday.app.core.model.ShiftCategory
+import com.smenaday.app.core.model.domain.DayEntry
 import com.smenaday.app.core.model.domain.DayOverride
 import com.smenaday.app.core.model.domain.ShiftPattern
 import com.smenaday.app.core.model.domain.ShiftType
 import java.time.LocalDate
 
 /**
- * Вычисляет эффективный день: сначала ищет DayOverride на дату,
- * иначе определяет категорию по позиции в цикле паттерна.
+ * Вычисляет план дня: слоты из day_entries, если они есть, иначе один слот из цикла.
  *
- * sequence в ShiftPattern — список категорий через запятую, например "DAY,DAY,NIGHT,OFF,OFF".
- * Позиция в цикле: (date - anchorDate) mod cycleLength.
+ * Правило «cycle vs entries»: любая запись day_entries на дату полностью заменяет
+ * план из цикла — цикл для этой даты не добавляется. Если записей нет, дата
+ * описывается одним слотом по позиции в цикле (как раньше).
  */
 object ShiftCalculator {
 
+    /** Один слот дня (первый рабочий или первый), для обратной совместимости. */
     fun getEffectiveDay(
         profileId: Long,
         date: LocalDate,
         pattern: ShiftPattern,
         overrides: List<DayOverride>,
         shiftTypes: List<ShiftType>
-    ): EffectiveDay {
+    ): EffectiveDay =
+        getDayPlan(profileId, date, pattern, overrides, shiftTypes).primary
+            ?: emptyDay(date)
+
+    /** Все слоты дня, отсортированные по sortOrder и id. */
+    fun getDayPlan(
+        profileId: Long,
+        date: LocalDate,
+        pattern: ShiftPattern,
+        overrides: List<DayOverride>,
+        shiftTypes: List<ShiftType>
+    ): DayPlan {
         val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
-        // Даты раньше «даты начала графика» — пустые (OFF), без цвета смены.
-        if (pattern.startDateUtc > 0 && dateUtc < pattern.startDateUtc) {
-            return EffectiveDay(
-                date = date,
-                category = ShiftCategory.OFF,
-                shiftTypeId = null,
-                startTime = null,
-                endTime = null,
-                isOvernight = false
-            )
+        val beforeStart = pattern.startDateUtc > 0 && dateUtc < pattern.startDateUtc
+        val dayEntries = if (beforeStart) {
+            emptyList()
+        } else {
+            overrides
+                .filter { it.profileId == profileId && it.dateUtc == dateUtc }
+                .sortedWith(compareBy({ it.sortOrder }, { it.id }))
         }
-        val override = overrides.firstOrNull {
-            it.profileId == profileId && it.dateUtc == dateUtc
+        val slots = when {
+            // Даты раньше «даты начала графика» — пустые (OFF), как и раньше.
+            beforeStart -> listOf(emptyDay(date))
+            dayEntries.isNotEmpty() -> dayEntries.map { entry ->
+                val shiftType = shiftTypes.firstOrNull { it.id == entry.shiftTypeId }
+                buildEffectiveDay(
+                    date = date,
+                    shiftType = shiftType,
+                    fallbackCategory = ShiftCategory.OFF,
+                    customStartTime = entry.customStartTime,
+                    customEndTime = entry.customEndTime,
+                    overrideBreakMinutes = entry.breakMinutes,
+                    entry = entry
+                )
+            }
+            else -> listOf(cycleSlot(profileId, date, pattern, shiftTypes))
         }
-        if (override != null) {
-            val shiftType = shiftTypes.firstOrNull { it.id == override.shiftTypeId }
-            return buildEffectiveDay(
-                date = date,
-                shiftType = shiftType,
-                fallbackCategory = ShiftCategory.OFF,
-                customStartTime = override.customStartTime,
-                customEndTime = override.customEndTime,
-                overrideBreakMinutes = override.breakMinutes
-            )
-        }
-
-        val anchorDate = DateTimeConverters.utcMillisToLocalDate(pattern.anchorDateUtc)
-        val dayOffset = date.toEpochDay() - anchorDate.toEpochDay()
-        val cycleIndex = Math.floorMod(dayOffset, pattern.cycleLength.toLong()).toInt()
-        val categories = parseSequence(pattern.sequence)
-        val category = categories[cycleIndex % categories.size]
-        val shiftType = shiftTypes.firstOrNull {
-            it.profileId == profileId && it.category == category
-        }
-
-        return buildEffectiveDay(
-            date = date,
-            shiftType = shiftType,
-            fallbackCategory = category,
-            customStartTime = null,
-            customEndTime = null,
-            overrideBreakMinutes = null
-        )
+        return DayPlan(date, slots)
     }
 
     /** Категория дня по циклу паттерна (без учёта DayOverride). */
@@ -82,13 +78,44 @@ object ShiftCalculator {
         return categories[cycleIndex % categories.size]
     }
 
+    private fun cycleSlot(
+        profileId: Long,
+        date: LocalDate,
+        pattern: ShiftPattern,
+        shiftTypes: List<ShiftType>
+    ): EffectiveDay {
+        val category = cycleCategory(date, pattern)
+        val shiftType = shiftTypes.firstOrNull {
+            it.profileId == profileId && it.category == category
+        }
+        return buildEffectiveDay(
+            date = date,
+            shiftType = shiftType,
+            fallbackCategory = category,
+            customStartTime = null,
+            customEndTime = null,
+            overrideBreakMinutes = null,
+            entry = null
+        )
+    }
+
+    private fun emptyDay(date: LocalDate) = EffectiveDay(
+        date = date,
+        category = ShiftCategory.OFF,
+        shiftTypeId = null,
+        startTime = null,
+        endTime = null,
+        isOvernight = false
+    )
+
     private fun buildEffectiveDay(
         date: LocalDate,
         shiftType: ShiftType?,
         fallbackCategory: ShiftCategory,
         customStartTime: String?,
         customEndTime: String?,
-        overrideBreakMinutes: Int?
+        overrideBreakMinutes: Int?,
+        entry: DayEntry?
     ): EffectiveDay {
         if (shiftType == null) {
             return EffectiveDay(
@@ -98,7 +125,13 @@ object ShiftCalculator {
                 startTime = null,
                 endTime = null,
                 isOvernight = false,
-                breakMinutes = 0
+                breakMinutes = 0,
+                entryId = entry?.id,
+                sortOrder = entry?.sortOrder ?: 0,
+                customStartTime = entry?.customStartTime,
+                customEndTime = entry?.customEndTime,
+                manualAlarmTime = entry?.manualAlarmTime,
+                customPayAmount = entry?.customPayAmount
             )
         }
         val start = DateTimeConverters.parseTime(customStartTime ?: shiftType.defaultStartTime)
@@ -112,7 +145,13 @@ object ShiftCalculator {
             startTime = start,
             endTime = end,
             isOvernight = isOvernight,
-            breakMinutes = breakMinutes
+            breakMinutes = breakMinutes,
+            entryId = entry?.id,
+            sortOrder = entry?.sortOrder ?: 0,
+            customStartTime = entry?.customStartTime,
+            customEndTime = entry?.customEndTime,
+            manualAlarmTime = entry?.manualAlarmTime,
+            customPayAmount = entry?.customPayAmount
         )
     }
 

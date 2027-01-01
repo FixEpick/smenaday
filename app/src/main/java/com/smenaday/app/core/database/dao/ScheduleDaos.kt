@@ -6,36 +6,48 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
-import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.DayEntryEntity
 import com.smenaday.app.core.database.entity.NoteEntity
 import com.smenaday.app.core.database.entity.ReminderEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-interface DayOverrideDao {
+interface DayEntryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insert(override: DayOverrideEntity): Long
+    suspend fun insert(entry: DayEntryEntity): Long
 
     @Update
-    suspend fun update(override: DayOverrideEntity)
+    suspend fun update(entry: DayEntryEntity)
 
     @Delete
-    suspend fun delete(override: DayOverrideEntity)
+    suspend fun delete(entry: DayEntryEntity)
 
     @Query(
-        "SELECT * FROM day_overrides WHERE profileId = :profileId " +
-            "AND dateUtc BETWEEN :startUtc AND :endUtc"
+        "SELECT * FROM day_entries WHERE profileId = :profileId " +
+            "AND dateUtc BETWEEN :startUtc AND :endUtc ORDER BY dateUtc, sortOrder, id"
     )
-    fun getOverridesForMonth(
+    fun getEntriesForMonth(
         profileId: Long,
         startUtc: Long,
         endUtc: Long
-    ): Flow<List<DayOverrideEntity>>
+    ): Flow<List<DayEntryEntity>>
 
-    @Query("SELECT * FROM day_overrides WHERE profileId = :profileId")
-    suspend fun getAllByProfile(profileId: Long): List<DayOverrideEntity>
+    @Query(
+        "SELECT * FROM day_entries WHERE profileId = :profileId AND dateUtc = :dateUtc " +
+            "ORDER BY sortOrder, id"
+    )
+    suspend fun getByDate(profileId: Long, dateUtc: Long): List<DayEntryEntity>
 
-    @Query("DELETE FROM day_overrides")
+    @Query("SELECT * FROM day_entries WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): DayEntryEntity?
+
+    @Query("SELECT * FROM day_entries WHERE profileId = :profileId ORDER BY dateUtc, sortOrder, id")
+    suspend fun getAllByProfile(profileId: Long): List<DayEntryEntity>
+
+    @Query("DELETE FROM day_entries WHERE profileId = :profileId AND dateUtc = :dateUtc")
+    suspend fun deleteByDate(profileId: Long, dateUtc: Long)
+
+    @Query("DELETE FROM day_entries")
     suspend fun deleteAll()
 }
 

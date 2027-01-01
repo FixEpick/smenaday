@@ -5,7 +5,7 @@ import androidx.room.withTransaction
 import com.smenaday.app.core.alarm.AlarmScheduler
 import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.database.entity.ActiveSessionEntity
-import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.DayEntryEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.toDomain
 import com.smenaday.app.core.datastore.UiSettingsRepository
@@ -37,8 +37,12 @@ data class SessionStopResult(
  *
  * Работает с активным профилем (`activeProfileFlow`), одна сессия на всё приложение
  * (singleton-строка `active_session`). При завершении фактические время и перерыв
- * записываются в `day_overrides` на дату смены, поэтому статистика и календарь
- * считаются теми же калькуляторами, что и раньше.
+ * записываются в ОДИН слот `day_entries` на дату смены, не затрагивая остальные
+ * слоты того же дня.
+ *
+ * Правило выбора слота при старте: идёт сейчас → стартуем его; иначе берём
+ * ближайший будущий рабочий слот сегодня; если все сегодняшние слоты уже прошли —
+ * последний рабочий слот дня (чтобы ручной старт оставался возможен).
  */
 class TimeTrackRepository(context: Context) {
 
@@ -74,8 +78,8 @@ class TimeTrackRepository(context: Context) {
             db.shiftTypeDao().getShiftTypes(owner.id).first().map { type -> type.toDomain() }
         }.orEmpty()
         val overrides = profile?.let { owner ->
-            db.dayOverrideDao().getOverridesForMonth(owner.id, 0L, Long.MAX_VALUE).first()
-                .map { override -> override.toDomain() }
+            db.dayEntryDao().getEntriesForMonth(owner.id, 0L, Long.MAX_VALUE).first()
+                .map { entry -> entry.toDomain() }
         }.orEmpty()
 
         val effective = if (profile != null && patternEntity != null) {
@@ -95,6 +99,7 @@ class TimeTrackRepository(context: Context) {
             ActiveSessionEntity(
                 profileId = profile.id,
                 shiftTypeId = shiftTypeId,
+                entryId = effective.entryId,
                 dateUtc = DateTimeConverters.localDateToUtcMillis(effective.date),
                 startedAt = System.currentTimeMillis(),
                 plannedEndAt = effective.endDateTime()?.let { toEpochMillis(it) }
@@ -131,8 +136,8 @@ class TimeTrackRepository(context: Context) {
     }
 
     /**
-     * Завершение смены: фактические начало/конец и перерыв пишутся в `day_overrides`
-     * на дату сессии. Возвращает итог для snackbar либо null, если сессии нет.
+     * Завершение смены: фактические начало/конец и перерыв пишутся в ОДИН слот
+     * `day_entries` на дату сессии. Возвращает итог для snackbar либо null, если сессии нет.
      */
     suspend fun stop(nowMs: Long = System.currentTimeMillis()): SessionStopResult? {
         val session = db.activeSessionDao().get() ?: return null
@@ -146,7 +151,7 @@ class TimeTrackRepository(context: Context) {
         )
         val pausedMinutes = SessionCalculator.toMinutes(pausedTotalMs)
         val date = DateTimeConverters.utcMillisToLocalDate(session.dateUtc)
-        val breakMinutes = writeDayOverride(session, nowMs, pausedMinutes)
+        val breakMinutes = writeDayEntry(session, nowMs, pausedMinutes)
 
         db.activeSessionDao().deleteAll()
         SessionNotifier.cancel(appContext)
@@ -183,45 +188,59 @@ class TimeTrackRepository(context: Context) {
     }
 
     /**
-     * Пишет (или обновляет) `day_override` на дату сессии фактическими временем и перерывом.
-     * Возвращает перерыв, который реально применён к дню (минуты).
+     * Пишет (или обновляет) ОДИН слот `day_entries` на дату сессии фактическими
+     * временем и перерывом. Если сессия стартовала из конкретного слота (`entryId`),
+     * обновляется именно он; остальные слоты дня не трогаются. Если слот не был
+     * привязан — добавляется новый слот в конец дня.
+     * Возвращает перерыв, который реально применён к слоту (минуты).
      */
-    private suspend fun writeDayOverride(
+    private suspend fun writeDayEntry(
         session: ActiveSessionEntity,
         endMs: Long,
         pausedMinutes: Int
     ): Int = db.withTransaction {
-        val existing = db.dayOverrideDao().getAllByProfile(session.profileId)
-            .firstOrNull { it.dateUtc == session.dateUtc }
-        val shiftTypeId = session.shiftTypeId ?: existing?.shiftTypeId
+        val dateEntries = db.dayEntryDao().getByDate(session.profileId, session.dateUtc)
+        val existing = session.entryId?.let { id -> dateEntries.firstOrNull { it.id == id } }
+        val shiftTypeId = existing?.shiftTypeId ?: session.shiftTypeId
         if (shiftTypeId == null) {
-            android.util.Log.w(TAG, "stop: тип смены не определён — day_override не записан")
+            android.util.Log.w(TAG, "stop: тип смены не определён — слот не записан")
             return@withTransaction pausedMinutes
         }
-        // Фактические паузы заменяют план; без пауз остаётся ранее заданный перерыв дня
+        // Фактические паузы заменяют план; без пауз остаётся ранее заданный перерыв слота
         val breakMinutes = SessionCalculator.resolveBreakMinutes(pausedMinutes, existing?.breakMinutes)
-        val entity = DayOverrideEntity(
-            id = existing?.id ?: 0L,
-            profileId = session.profileId,
-            dateUtc = session.dateUtc,
-            shiftTypeId = shiftTypeId,
-            customStartTime = DateTimeConverters.formatTime(localTime(session.startedAt)),
-            customEndTime = DateTimeConverters.formatTime(localTime(endMs)),
-            manualAlarmTime = existing?.manualAlarmTime,
-            customPayAmount = existing?.customPayAmount,
-            breakMinutes = breakMinutes
-        )
+        val startTime = DateTimeConverters.formatTime(localTime(session.startedAt))
+        val endTime = DateTimeConverters.formatTime(localTime(endMs))
         if (existing != null) {
-            db.dayOverrideDao().update(entity)
+            db.dayEntryDao().update(
+                existing.copy(
+                    customStartTime = startTime,
+                    customEndTime = endTime,
+                    breakMinutes = breakMinutes
+                )
+            )
         } else {
-            db.dayOverrideDao().insert(entity)
+            val sortOrder = (dateEntries.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            db.dayEntryDao().insert(
+                DayEntryEntity(
+                    profileId = session.profileId,
+                    dateUtc = session.dateUtc,
+                    sortOrder = sortOrder,
+                    shiftTypeId = shiftTypeId,
+                    customStartTime = startTime,
+                    customEndTime = endTime,
+                    manualAlarmTime = null,
+                    customPayAmount = null,
+                    breakMinutes = breakMinutes
+                )
+            )
         }
         breakMinutes ?: db.shiftTypeDao().getById(shiftTypeId).first()?.defaultBreakMinutes ?: 0
     }
 
     /**
-     * День, к которому относится старт: идущая сейчас смена (в том числе ночная,
-     * начавшаяся вчера), иначе сегодняшний рабочий день, иначе null.
+     * Слот, к которому относится старт: идущий сейчас (в том числе ночной,
+     * начавшийся вчера), иначе ближайший будущий слот сегодня, иначе последний
+     * рабочий слот сегодня. null — сегодня рабочего слота нет.
      */
     private fun resolveEffectiveDay(
         profileId: Long,
@@ -231,17 +250,23 @@ class TimeTrackRepository(context: Context) {
         now: LocalDateTime
     ): EffectiveDay? {
         val today = now.toLocalDate()
-        val candidates = (-1L..0L).map { offset ->
-            ShiftCalculator.getEffectiveDay(
+        val allSlots = (-1L..0L).flatMap { offset ->
+            ShiftCalculator.getDayPlan(
                 profileId = profileId,
                 date = today.plusDays(offset),
                 pattern = pattern,
                 overrides = overrides,
                 shiftTypes = shiftTypes
-            )
+            ).workingEntries
         }
-        val running = candidates.firstOrNull { eff -> eff.isWorking && covers(eff, now) }
-        return running ?: candidates.last().takeIf { it.isWorking }
+        val running = allSlots.firstOrNull { slot -> covers(slot, now) }
+        if (running != null) return running
+
+        val todaySlots = allSlots.filter { it.date == today }
+        val upcoming = todaySlots
+            .filter { slot -> slot.startDateTime()?.isAfter(now) == true }
+            .minByOrNull { slot -> slot.startDateTime() ?: now }
+        return upcoming ?: todaySlots.lastOrNull()
     }
 
     private fun covers(eff: EffectiveDay, now: LocalDateTime): Boolean {

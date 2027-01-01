@@ -19,7 +19,7 @@ import com.smenaday.app.core.alarm.AlarmScheduler
 import com.smenaday.app.widget.WidgetDataLoader
 import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.database.SeedRepository
-import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.DayEntryEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
@@ -29,7 +29,7 @@ import com.smenaday.app.core.export.IcsExporter
 import com.smenaday.app.core.export.ImportMode
 import com.smenaday.app.core.export.ImportResult
 import com.smenaday.app.core.export.ProfileTransfer
-import com.smenaday.app.core.model.domain.DayOverride
+import com.smenaday.app.core.model.domain.DayEntry
 import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.core.model.domain.ProfileSettings
 import com.smenaday.app.core.model.domain.ShiftPattern
@@ -244,8 +244,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val profileEntity = profileFlow.first() ?: return null
         val patternEntity = patternFlow.first() ?: return null
         val types = shiftTypesFlow.first().map { it.toDomain() }
-        val overrides = db.dayOverrideDao()
-            .getOverridesForMonth(profileEntity.id, 0L, Long.MAX_VALUE).first()
+        val overrides = db.dayEntryDao()
+            .getEntriesForMonth(profileEntity.id, 0L, Long.MAX_VALUE).first()
             .map { it.toDomain() }
         return IcsExporter.exportMonthToIcs(
             profile = profileEntity.toDomain(),
@@ -395,11 +395,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         defaultBreakMinutes = defaultBreakMinutes
     )
 
-    private fun DayOverrideEntity.toDomain() = DayOverride(
-        id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
-        customStartTime = customStartTime, customEndTime = customEndTime,
-        manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount,
-        breakMinutes = breakMinutes
+    private fun DayEntryEntity.toDomain() = DayEntry(
+        id = id, profileId = profileId, dateUtc = dateUtc, sortOrder = sortOrder,
+        shiftTypeId = shiftTypeId, customStartTime = customStartTime,
+        customEndTime = customEndTime, manualAlarmTime = manualAlarmTime,
+        customPayAmount = customPayAmount, breakMinutes = breakMinutes
     )
 
     // ---------- Updates ----------

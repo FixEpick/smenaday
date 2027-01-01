@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.smenaday.app.core.database.AppDatabase
-import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.DayEntryEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
@@ -18,7 +18,7 @@ import com.smenaday.app.core.domain.ShiftCalculator
 import com.smenaday.app.core.domain.WORKING_CATEGORIES
 import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
-import com.smenaday.app.core.model.domain.DayOverride
+import com.smenaday.app.core.model.domain.DayEntry
 import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.core.model.domain.ProfileSettings
 import com.smenaday.app.core.model.domain.ShiftPattern
@@ -117,7 +117,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val overridesFlow = profileFlow.flatMapLatest { p ->
         if (p == null) flowOf(emptyList())
-        else db.dayOverrideDao().getOverridesForMonth(p.id, 0L, Long.MAX_VALUE)
+        else db.dayEntryDao().getEntriesForMonth(p.id, 0L, Long.MAX_VALUE)
     }
 
     private data class StatsData(
@@ -125,7 +125,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         val settings: ProfileSettingsEntity?,
         val pattern: ShiftPatternEntity?,
         val types: List<ShiftTypeEntity>,
-        val overrides: List<DayOverrideEntity>
+        val overrides: List<DayEntryEntity>
     )
 
     private val data = combine(
@@ -171,7 +171,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         settings: ProfileSettingsEntity?,
         pattern: ShiftPatternEntity?,
         types: List<ShiftTypeEntity>,
-        overrides: List<DayOverrideEntity>
+        overrides: List<DayEntryEntity>
     ): StatsUiState {
         if (profile == null || pattern == null) return StatsUiState(isLoading = true)
 
@@ -371,12 +371,13 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         val daysInMonth = month.lengthOfMonth()
 
         fun cellFor(date: LocalDate, inMonth: Boolean, dayOfMonth: Int): PdfDayCell {
-            val eff = if (inMonth) {
-                ShiftCalculator.getEffectiveDay(
+            val plan = if (inMonth) {
+                ShiftCalculator.getDayPlan(
                     profileId = p.id, date = date, pattern = pat,
                     overrides = ovs, shiftTypes = shiftTypes
                 )
             } else null
+            val eff = plan?.primary
             val isOff = eff?.category == ShiftCategory.OFF
             val colorInt = eff?.let {
                 val hex = it.shiftTypeId?.let { id ->
@@ -392,7 +393,8 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
                 isToday = inMonth && date == today,
                 isWeekend = date.dayOfWeek.value >= 6,
                 shiftColor = if (isOff) null else colorInt,
-                isOff = isOff
+                isOff = isOff,
+                slotCount = plan?.workingSlotCount ?: 0
             )
         }
 
@@ -491,8 +493,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         defaultBreakMinutes = defaultBreakMinutes
     )
 
-    private fun DayOverrideEntity.toDomain() = DayOverride(
-        id = id, profileId = profileId, dateUtc = dateUtc, shiftTypeId = shiftTypeId,
+    private fun DayEntryEntity.toDomain() = DayEntry(
+        id = id, profileId = profileId, dateUtc = dateUtc, sortOrder = sortOrder,
+        shiftTypeId = shiftTypeId,
         customStartTime = customStartTime, customEndTime = customEndTime,
         manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount,
         breakMinutes = breakMinutes

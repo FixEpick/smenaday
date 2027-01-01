@@ -6,7 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.smenaday.app.core.database.dao.ActiveSessionDao
-import com.smenaday.app.core.database.dao.DayOverrideDao
+import com.smenaday.app.core.database.dao.DayEntryDao
 import com.smenaday.app.core.database.dao.NoteDao
 import com.smenaday.app.core.database.dao.ProfileDao
 import com.smenaday.app.core.database.dao.ProfileSettingsDao
@@ -14,7 +14,7 @@ import com.smenaday.app.core.database.dao.ReminderDao
 import com.smenaday.app.core.database.dao.ShiftPatternDao
 import com.smenaday.app.core.database.dao.ShiftTypeDao
 import com.smenaday.app.core.database.entity.ActiveSessionEntity
-import com.smenaday.app.core.database.entity.DayOverrideEntity
+import com.smenaday.app.core.database.entity.DayEntryEntity
 import com.smenaday.app.core.database.entity.NoteEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
@@ -28,12 +28,12 @@ import com.smenaday.app.core.database.entity.ShiftTypeEntity
         ProfileSettingsEntity::class,
         ShiftTypeEntity::class,
         ShiftPatternEntity::class,
-        DayOverrideEntity::class,
+        DayEntryEntity::class,
         NoteEntity::class,
         ReminderEntity::class,
         ActiveSessionEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -43,7 +43,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun profileSettingsDao(): ProfileSettingsDao
     abstract fun shiftTypeDao(): ShiftTypeDao
     abstract fun shiftPatternDao(): ShiftPatternDao
-    abstract fun dayOverrideDao(): DayOverrideDao
+    abstract fun dayEntryDao(): DayEntryDao
     abstract fun noteDao(): NoteDao
     abstract fun reminderDao(): ReminderDao
     abstract fun activeSessionDao(): ActiveSessionDao
@@ -60,7 +60,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "smenaday.db"
                 ).addMigrations(
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9
+                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10
                 ).build().also { INSTANCE = it }
             }
         }
@@ -171,6 +171,47 @@ abstract class AppDatabase : RoomDatabase() {
                     "CREATE INDEX IF NOT EXISTS `index_active_session_profileId` " +
                         "ON `active_session` (`profileId`)"
                 )
+            }
+        }
+
+        /**
+         * v9 → v10: несколько слотов в дне.
+         * day_overrides → day_entries с sortOrder; unique-индекс снимается.
+         * В active_session добавляется entryId для точечного обновления слота.
+         */
+        internal val MIGRATION_9_10 = object : androidx.room.migration.Migration(9, 10) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `day_entries` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`profileId` INTEGER NOT NULL, `dateUtc` INTEGER NOT NULL, " +
+                        "`sortOrder` INTEGER NOT NULL, `shiftTypeId` INTEGER NOT NULL, " +
+                        "`customStartTime` TEXT, `customEndTime` TEXT, " +
+                        "`manualAlarmTime` TEXT, `customPayAmount` REAL, " +
+                        "`breakMinutes` INTEGER, " +
+                        "FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                        "FOREIGN KEY(`shiftTypeId`) REFERENCES `shift_types`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "INSERT INTO `day_entries` (id, profileId, dateUtc, sortOrder, " +
+                        "shiftTypeId, customStartTime, customEndTime, manualAlarmTime, " +
+                        "customPayAmount, breakMinutes) " +
+                        "SELECT id, profileId, dateUtc, 0, shiftTypeId, customStartTime, " +
+                        "customEndTime, manualAlarmTime, customPayAmount, breakMinutes " +
+                        "FROM `day_overrides`"
+                )
+                db.execSQL("DROP TABLE `day_overrides`")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_day_entries_profileId_dateUtc` " +
+                        "ON `day_entries` (`profileId`, `dateUtc`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_day_entries_shiftTypeId` " +
+                        "ON `day_entries` (`shiftTypeId`)"
+                )
+                db.execSQL("ALTER TABLE `active_session` ADD COLUMN `entryId` INTEGER")
             }
         }
     }

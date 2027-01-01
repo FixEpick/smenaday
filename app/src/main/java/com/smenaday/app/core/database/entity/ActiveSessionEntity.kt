@@ -10,7 +10,7 @@ import androidx.room.PrimaryKey
  *
  * Таблица всегда содержит не больше одной строки — singleton с фиксированным
  * [SINGLETON_ID]. Сессия эфемерна: после clock-out строка удаляется, а фактические
- * время и перерыв записываются в `day_overrides` (см. TimeTrackRepository).
+ * время и перерыв записываются в один слот `day_entries` (см. TimeTrackRepository).
  */
 @Entity(
     tableName = "active_session",
@@ -30,6 +30,8 @@ data class ActiveSessionEntity(
     val profileId: Long,
     /** Тип смены, к которому относится сессия (null — тип не определён). */
     val shiftTypeId: Long? = null,
+    /** Конкретный слот day_entries, если старт был в его контексте. */
+    val entryId: Long? = null,
     /** Дата рабочего дня (UTC-миллисекунды начала локального дня) — для day_override. */
     val dateUtc: Long,
     /** Фактическое начало смены (epoch ms). */

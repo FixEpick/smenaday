@@ -136,6 +136,38 @@ class ShiftCalculatorTest {
     }
 
     @Test
+    fun `entries replace cycle and are sorted by sortOrder`() {
+        val pat = pattern(1, "OFF")
+        val dayType = shiftType(1, ShiftCategory.DAY, "08:00", "12:00")
+        val nightType = shiftType(2, ShiftCategory.NIGHT, "20:00", "23:00")
+        val date = LocalDate.of(2024, 1, 10)
+        val dateUtc = DateTimeConverters.localDateToUtcMillis(date)
+        val entries = listOf(
+            DayOverride(
+                id = 2, profileId = profileId, dateUtc = dateUtc, sortOrder = 1,
+                shiftTypeId = nightType.id, customStartTime = null,
+                customEndTime = null, manualAlarmTime = null
+            ),
+            DayOverride(
+                id = 1, profileId = profileId, dateUtc = dateUtc, sortOrder = 0,
+                shiftTypeId = dayType.id, customStartTime = null,
+                customEndTime = null, manualAlarmTime = null
+            )
+        )
+
+        val plan = ShiftCalculator.getDayPlan(
+            profileId, date, pat, entries, listOf(dayType, nightType)
+        )
+
+        assertEquals(2, plan.entries.size)
+        assertEquals(ShiftCategory.DAY, plan.entries[0].category)
+        assertEquals(ShiftCategory.NIGHT, plan.entries[1].category)
+        assertEquals(1L, plan.entries[0].entryId)
+        assertEquals(2L, plan.entries[1].entryId)
+        assertEquals(2, plan.workingSlotCount)
+    }
+
+    @Test
     fun `utc millis roundtrip`() {
         val date = LocalDate.of(2024, 3, 15)
         assertEquals(date, DateTimeConverters.utcMillisToLocalDate(DateTimeConverters.localDateToUtcMillis(date)))

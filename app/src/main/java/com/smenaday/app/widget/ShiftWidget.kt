@@ -297,6 +297,7 @@ class ShiftWidget : GlanceAppWidget() {
                     day = data.today,
                     shiftTypes = data.shiftTypes,
                     now = data.now,
+                    slotCount = data.todaySlotCount,
                     modifier = GlanceModifier.defaultWeight().fillMaxHeight()
                 )
                 Spacer(GlanceModifier.width(8.dp))
@@ -307,6 +308,7 @@ class ShiftWidget : GlanceAppWidget() {
                     day = data.tomorrow,
                     shiftTypes = data.shiftTypes,
                     now = data.now,
+                    slotCount = data.tomorrowSlotCount,
                     modifier = GlanceModifier.defaultWeight().fillMaxHeight()
                 )
             }
@@ -384,6 +386,7 @@ class ShiftWidget : GlanceAppWidget() {
                     day = data.today,
                     shiftTypes = data.shiftTypes,
                     now = data.now,
+                    slotCount = data.todaySlotCount,
                     modifier = GlanceModifier.defaultWeight()
                 )
                 Spacer(GlanceModifier.width(8.dp))
@@ -394,6 +397,7 @@ class ShiftWidget : GlanceAppWidget() {
                     day = data.tomorrow,
                     shiftTypes = data.shiftTypes,
                     now = data.now,
+                    slotCount = data.tomorrowSlotCount,
                     modifier = GlanceModifier.defaultWeight()
                 )
             }
@@ -540,6 +544,46 @@ class ShiftWidget : GlanceAppWidget() {
         }
     }
 
+    /** Шапка карточки дня: подпись, дата и бейдж количества слотов. */
+    @Composable
+    private fun DayCardHeader(label: String, date: LocalDate, slotCount: Int) {
+        Row(
+            GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "$label · ${dateShort(date)}",
+                style = TextStyle(
+                    fontSize = 10.sp,
+                    color = GlanceTheme.colors.onSurfaceVariant
+                ),
+                modifier = GlanceModifier.defaultWeight(),
+                maxLines = 1
+            )
+            if (slotCount > 1) SlotCountBadge(slotCount)
+        }
+    }
+
+    @Composable
+    private fun SlotCountBadge(slotCount: Int) {
+        Box(
+            GlanceModifier
+                .background(GlanceTheme.colors.primary)
+                .cornerRadius(6.dp)
+                .padding(horizontal = 4.dp, vertical = 1.dp)
+        ) {
+            Text(
+                text = slotCount.toString(),
+                style = TextStyle(
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = GlanceTheme.colors.onPrimary
+                ),
+                maxLines = 1
+            )
+        }
+    }
+
     /** Карточка дня: цветной бейдж категории + время + статус. */
     @Composable
     private fun DayCard(
@@ -549,6 +593,7 @@ class ShiftWidget : GlanceAppWidget() {
         day: EffectiveDay?,
         shiftTypes: List<ShiftType>,
         now: LocalDateTime,
+        slotCount: Int = 0,
         modifier: GlanceModifier = GlanceModifier
     ) {
         val category = day?.category ?: ShiftCategory.OFF
@@ -560,14 +605,7 @@ class ShiftWidget : GlanceAppWidget() {
                 .clickable(actionStartActivity(openDayIntent(context, date)))
                 .padding(8.dp)
         ) {
-            Text(
-                text = "$label · ${dateShort(date)}",
-                style = TextStyle(
-                    fontSize = 10.sp,
-                    color = GlanceTheme.colors.onSurfaceVariant
-                ),
-                maxLines = 1
-            )
+            DayCardHeader(label = label, date = date, slotCount = slotCount)
             Spacer(GlanceModifier.height(4.dp))
             // Бейдж категории: цветная подложка + текст
             Box(
