@@ -112,6 +112,13 @@
     <string name="shift_meta_sep">" · "</string>
     <string name="time_range_compact">%1$s–%2$s</string>
 
+    <!-- Calendar view modes / week view -->
+    <string name="calendar_view_month">Month</string>
+    <string name="calendar_view_week">Week</string>
+    <string name="week_range">%1$s – %2$s</string>
+    <string name="week_prev">Previous week</string>
+    <string name="week_next">Next week</string>
+
     <!-- Weekdays -->
 
     <!-- Day bottom sheet -->
@@ -280,8 +287,23 @@
     <string name="shortcut_today">Today</string>
     <string name="shortcut_stats">Statistics</string>
     <string name="shortcut_settings">Settings</string>
+    <string name="stats_plan_fact_title">Plan / Actual</string>
+    <string name="stats_plan">Plan</string>
+    <string name="stats_fact">Actual</string>
+    <string name="stats_delta">Delta</string>
+    <string name="stats_hours_format">%1$s h</string>
+    <string name="stats_days_format">%1$s d</string>
+    <string name="stats_plan_fact_category_value">%1$s → %2$s</string>
+    <string name="stats_mode_week">Week</string>
+    <string name="stats_mode_half1">1–15</string>
+    <string name="stats_mode_half2">16–end</string>
     <string name="stats_mode_month">Month</string>
     <string name="stats_mode_year">Year</string>
+    <string name="stats_mode_custom">Range</string>
+    <string name="stats_custom_from">From: %1$s</string>
+    <string name="stats_custom_to">To: %1$s</string>
+    <string name="stats_period_prev">Previous period</string>
+    <string name="stats_period_next">Next period</string>
     <string name="download_pdf">Download PDF</string>
     <string name="pdf_year_title">Yearly report: %1$d</string>
     <string name="pdf_col_month">Month</string>

@@ -7,6 +7,7 @@ import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.database.entity.ActiveSessionEntity
 import com.smenaday.app.core.database.entity.DayEntryEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
+import com.smenaday.app.core.database.entity.SessionHistoryEntity
 import com.smenaday.app.core.database.toDomain
 import com.smenaday.app.core.datastore.UiSettingsRepository
 import com.smenaday.app.core.datastore.activeProfileFlow
@@ -151,7 +152,26 @@ class TimeTrackRepository(context: Context) {
         )
         val pausedMinutes = SessionCalculator.toMinutes(pausedTotalMs)
         val date = DateTimeConverters.utcMillisToLocalDate(session.dateUtc)
-        val breakMinutes = writeDayEntry(session, nowMs, pausedMinutes)
+        // План фиксируем до того, как слот будет перезаписан фактическими временем/перерывом
+        val plannedMinutes = resolvePlannedMinutes(session)
+        val written = writeDayEntry(session, nowMs, pausedMinutes)
+        val rawMinutes = ((nowMs - session.startedAt).coerceAtLeast(0L) /
+            SessionCalculator.MS_PER_MINUTE).toInt()
+        val workedMinutes = (rawMinutes - written.breakMinutes).coerceAtLeast(0)
+        db.sessionHistoryDao().insert(
+            SessionHistoryEntity(
+                profileId = session.profileId,
+                dateUtc = session.dateUtc,
+                shiftTypeId = written.shiftTypeId ?: session.shiftTypeId,
+                entryId = written.entryId,
+                startedAt = session.startedAt,
+                endedAt = nowMs,
+                pausedTotalMs = pausedTotalMs,
+                breakMinutes = written.breakMinutes,
+                plannedMinutes = plannedMinutes,
+                workedMinutes = workedMinutes
+            )
+        )
 
         db.activeSessionDao().deleteAll()
         SessionNotifier.cancel(appContext)
@@ -164,7 +184,7 @@ class TimeTrackRepository(context: Context) {
         return SessionStopResult(
             date = date,
             workedMinutes = workedMs / SessionCalculator.MS_PER_MINUTE,
-            breakMinutes = breakMinutes
+            breakMinutes = written.breakMinutes
         )
     }
 
@@ -194,23 +214,29 @@ class TimeTrackRepository(context: Context) {
      * привязан — добавляется новый слот в конец дня.
      * Возвращает перерыв, который реально применён к слоту (минуты).
      */
+    private data class WrittenSlot(
+        val entryId: Long?,
+        val shiftTypeId: Long?,
+        val breakMinutes: Int
+    )
+
     private suspend fun writeDayEntry(
         session: ActiveSessionEntity,
         endMs: Long,
         pausedMinutes: Int
-    ): Int = db.withTransaction {
+    ): WrittenSlot = db.withTransaction {
         val dateEntries = db.dayEntryDao().getByDate(session.profileId, session.dateUtc)
         val existing = session.entryId?.let { id -> dateEntries.firstOrNull { it.id == id } }
         val shiftTypeId = existing?.shiftTypeId ?: session.shiftTypeId
         if (shiftTypeId == null) {
             android.util.Log.w(TAG, "stop: тип смены не определён — слот не записан")
-            return@withTransaction pausedMinutes
+            return@withTransaction WrittenSlot(null, null, pausedMinutes)
         }
         // Фактические паузы заменяют план; без пауз остаётся ранее заданный перерыв слота
         val breakMinutes = SessionCalculator.resolveBreakMinutes(pausedMinutes, existing?.breakMinutes)
         val startTime = DateTimeConverters.formatTime(localTime(session.startedAt))
         val endTime = DateTimeConverters.formatTime(localTime(endMs))
-        if (existing != null) {
+        val entryId = if (existing != null) {
             db.dayEntryDao().update(
                 existing.copy(
                     customStartTime = startTime,
@@ -218,6 +244,7 @@ class TimeTrackRepository(context: Context) {
                     breakMinutes = breakMinutes
                 )
             )
+            existing.id
         } else {
             val sortOrder = (dateEntries.maxOfOrNull { it.sortOrder } ?: -1) + 1
             db.dayEntryDao().insert(
@@ -234,7 +261,41 @@ class TimeTrackRepository(context: Context) {
                 )
             )
         }
-        breakMinutes ?: db.shiftTypeDao().getById(shiftTypeId).first()?.defaultBreakMinutes ?: 0
+        val appliedBreak = breakMinutes
+            ?: db.shiftTypeDao().getById(shiftTypeId).first()?.defaultBreakMinutes
+            ?: 0
+        WrittenSlot(entryId = entryId, shiftTypeId = shiftTypeId, breakMinutes = appliedBreak)
+    }
+
+    /**
+     * Плановая длительность слота сессии (минуты) до перезаписи слота фактом.
+     * Для сессии из готового слота — из day_entries/цикла по entryId,
+     * для сессии из цикла — по типу смены.
+     */
+    private suspend fun resolvePlannedMinutes(session: ActiveSessionEntity): Int {
+        val patternEntity = db.shiftPatternDao()
+            .getByProfileId(session.profileId).first() ?: return 0
+        val shiftTypes = db.shiftTypeDao()
+            .getShiftTypes(session.profileId).first()
+            .map { it.toDomain() }
+        val date = DateTimeConverters.utcMillisToLocalDate(session.dateUtc)
+        val overrides = db.dayEntryDao()
+            .getByDate(session.profileId, session.dateUtc)
+            .map { it.toDomain() }
+        val plan = ShiftCalculator.getDayPlan(
+            profileId = session.profileId,
+            date = date,
+            pattern = patternEntity.toDomain(),
+            overrides = overrides,
+            shiftTypes = shiftTypes
+        )
+        val slot = if (session.entryId != null) {
+            plan.entries.firstOrNull { it.entryId == session.entryId }
+        } else {
+            plan.workingEntries.firstOrNull { it.shiftTypeId == session.shiftTypeId }
+                ?: plan.workingEntries.firstOrNull()
+        }
+        return slot?.workingMinutes()?.toInt()?.coerceAtLeast(0) ?: 0
     }
 
     /**

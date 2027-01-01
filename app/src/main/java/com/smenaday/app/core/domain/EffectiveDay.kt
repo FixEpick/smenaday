@@ -47,8 +47,8 @@ data class EffectiveDay(
         return if (isOvernight) base.plusDays(1) else base
     }
 
-    /** Отработанные часы за вычетом перерыва (не меньше 0). */
-    fun workingHours(): Double {
+    /** Отработанные минуты за вычетом перерыва (не меньше 0). */
+    fun workingMinutes(): Long {
         val start = startDateTime()
         val end = endDateTime()
         val rawMinutes = if (start != null && end != null) {
@@ -56,9 +56,11 @@ data class EffectiveDay(
         } else {
             0L
         }
-        val netMinutes = (rawMinutes - breakMinutes).coerceAtLeast(0L)
-        return netMinutes / MINUTES_PER_HOUR
+        return (rawMinutes - breakMinutes).coerceAtLeast(0L)
     }
+
+    /** Отработанные часы за вычетом перерыва (не меньше 0). */
+    fun workingHours(): Double = workingMinutes() / MINUTES_PER_HOUR
 
     private companion object {
         const val MINUTES_PER_HOUR = 60.0

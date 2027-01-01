@@ -11,6 +11,7 @@ import com.smenaday.app.core.database.dao.NoteDao
 import com.smenaday.app.core.database.dao.ProfileDao
 import com.smenaday.app.core.database.dao.ProfileSettingsDao
 import com.smenaday.app.core.database.dao.ReminderDao
+import com.smenaday.app.core.database.dao.SessionHistoryDao
 import com.smenaday.app.core.database.dao.ShiftPatternDao
 import com.smenaday.app.core.database.dao.ShiftTypeDao
 import com.smenaday.app.core.database.entity.ActiveSessionEntity
@@ -19,6 +20,7 @@ import com.smenaday.app.core.database.entity.NoteEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
 import com.smenaday.app.core.database.entity.ReminderEntity
+import com.smenaday.app.core.database.entity.SessionHistoryEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
 
@@ -31,9 +33,10 @@ import com.smenaday.app.core.database.entity.ShiftTypeEntity
         DayEntryEntity::class,
         NoteEntity::class,
         ReminderEntity::class,
-        ActiveSessionEntity::class
+        ActiveSessionEntity::class,
+        SessionHistoryEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -47,6 +50,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
     abstract fun reminderDao(): ReminderDao
     abstract fun activeSessionDao(): ActiveSessionDao
+    abstract fun sessionHistoryDao(): SessionHistoryDao
 
     companion object {
         @Volatile
@@ -60,7 +64,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "smenaday.db"
                 ).addMigrations(
                     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
-                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10
+                    MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11
                 ).build().also { INSTANCE = it }
             }
         }
@@ -212,6 +216,27 @@ abstract class AppDatabase : RoomDatabase() {
                         "ON `day_entries` (`shiftTypeId`)"
                 )
                 db.execSQL("ALTER TABLE `active_session` ADD COLUMN `entryId` INTEGER")
+            }
+        }
+
+        /** v10 → v11: история завершённых сессий таймера для блока «План / Факт». */
+        internal val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `session_history` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`profileId` INTEGER NOT NULL, `dateUtc` INTEGER NOT NULL, " +
+                        "`shiftTypeId` INTEGER, `entryId` INTEGER, " +
+                        "`startedAt` INTEGER NOT NULL, `endedAt` INTEGER NOT NULL, " +
+                        "`pausedTotalMs` INTEGER NOT NULL, `breakMinutes` INTEGER NOT NULL, " +
+                        "`plannedMinutes` INTEGER NOT NULL, `workedMinutes` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_session_history_profileId_dateUtc` " +
+                        "ON `session_history` (`profileId`, `dateUtc`)"
+                )
             }
         }
     }

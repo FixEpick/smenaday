@@ -4,6 +4,7 @@ import com.smenaday.app.core.model.NightBonusType
 import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.PayMode
 import com.smenaday.app.core.model.ShiftCategory
+import com.smenaday.app.core.model.domain.CompletedSession
 import com.smenaday.app.core.model.domain.DayOverride
 import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.core.model.domain.ProfileSettings
@@ -238,6 +239,25 @@ object StatsCalculator {
             netPay = netPay
         )
     }
+
+    /**
+     * Сравнение плана и факта за период — см. [PlanFactCalculator].
+     */
+    fun calculatePlanFact(
+        period: StatsPeriod,
+        profile: Profile,
+        shiftTypes: List<ShiftType>,
+        pattern: ShiftPattern,
+        overrides: List<DayOverride>,
+        sessions: List<CompletedSession>
+    ): PlanFactStats = PlanFactCalculator.calculate(
+        period = period,
+        profileId = profile.id,
+        shiftTypes = shiftTypes,
+        pattern = pattern,
+        overrides = overrides,
+        sessions = sessions
+    )
 
     /** ID типов смен, входящих в расчёт месячного оклада (парсинг salaryShiftTypeIds). */
     fun ProfileSettings?.salaryTypeIdSet(): Set<Long> =

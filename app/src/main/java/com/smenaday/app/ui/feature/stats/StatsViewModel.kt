@@ -7,17 +7,23 @@ import com.smenaday.app.core.database.AppDatabase
 import com.smenaday.app.core.database.entity.DayEntryEntity
 import com.smenaday.app.core.database.entity.ProfileEntity
 import com.smenaday.app.core.database.entity.ProfileSettingsEntity
+import com.smenaday.app.core.database.entity.SessionHistoryEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
 import com.smenaday.app.core.domain.DateTimeConverters
 import com.smenaday.app.core.domain.ForecastCalculator
+import com.smenaday.app.core.domain.PlanFactStats
 import com.smenaday.app.core.domain.StatsCalculator
 import com.smenaday.app.core.domain.StatsPeriod
+import com.smenaday.app.core.domain.StatsPeriodSelection
+import com.smenaday.app.core.domain.StatsPeriodType
+import com.smenaday.app.core.domain.StatsPeriods
 import com.smenaday.app.core.domain.StatsResult
 import com.smenaday.app.core.domain.ShiftCalculator
 import com.smenaday.app.core.domain.WORKING_CATEGORIES
 import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
+import com.smenaday.app.core.model.domain.CompletedSession
 import com.smenaday.app.core.model.domain.DayEntry
 import com.smenaday.app.core.model.domain.Profile
 import com.smenaday.app.core.model.domain.ProfileSettings
@@ -67,12 +73,13 @@ data class MonthBar(
     val netPay: Double
 )
 
-/** Режим отображения статистики: месяц или год. */
-enum class StatsMode { MONTH, YEAR }
-
 data class StatsUiState(
     val isLoading: Boolean = true,
-    val mode: StatsMode = StatsMode.MONTH,
+    val periodType: StatsPeriodType = StatsPeriodType.MONTH,
+    val periodStart: LocalDate? = null,
+    val periodEndInclusive: LocalDate? = null,
+    val customFrom: LocalDate? = null,
+    val customTo: LocalDate? = null,
     val month: YearMonth? = null,
     val year: Int = 0,
     val currency: String = "₽",
@@ -87,6 +94,7 @@ data class StatsUiState(
     val forecastNetPay: Double = 0.0,
     val forecastMonth: java.time.Month? = null,
     val monthlyShifts: List<MonthBar> = emptyList(),
+    val planFact: PlanFactStats = PlanFactStats(),
     val taxPercent: Double = 13.0
 )
 
@@ -95,8 +103,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getInstance(application)
     private val uiSettingsRepository = UiSettingsRepository(application)
 
-    private val selectedMonth = MutableStateFlow(YearMonth.now())
-    private val selectedMode = MutableStateFlow(StatsMode.MONTH)
+    private val selection = MutableStateFlow(StatsPeriodSelection())
 
     private val profileFlow = activeProfileFlow(db.profileDao(), uiSettingsRepository)
 
@@ -120,58 +127,86 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         else db.dayEntryDao().getEntriesForMonth(p.id, 0L, Long.MAX_VALUE)
     }
 
+    private val sessionsFlow = profileFlow.flatMapLatest { p ->
+        if (p == null) flowOf(emptyList())
+        else db.sessionHistoryDao().getForPeriod(p.id, 0L, Long.MAX_VALUE)
+    }
+
+    private val entriesAndSessionsFlow = combine(overridesFlow, sessionsFlow) { entries, sessions ->
+        entries to sessions
+    }
+
     private data class StatsData(
         val profile: ProfileEntity?,
         val settings: ProfileSettingsEntity?,
         val pattern: ShiftPatternEntity?,
         val types: List<ShiftTypeEntity>,
-        val overrides: List<DayEntryEntity>
+        val overrides: List<DayEntryEntity>,
+        val sessions: List<SessionHistoryEntity>
     )
 
     private val data = combine(
-        profileFlow, settingsFlow, patternFlow, shiftTypesFlow, overridesFlow
-    ) { p, s, pat, t, o -> StatsData(p, s, pat, t, o) }
+        profileFlow, settingsFlow, patternFlow, shiftTypesFlow, entriesAndSessionsFlow
+    ) { p, s, pat, t, es -> StatsData(p, s, pat, t, es.first, es.second) }
 
     val uiState: StateFlow<StatsUiState> = combine(
-        selectedMonth, selectedMode, data
-    ) { month, mode, d ->
-        buildUiState(month, mode, d.profile, d.settings, d.pattern, d.types, d.overrides)
+        selection, data
+    ) { sel, d ->
+        buildUiState(sel, d.profile, d.settings, d.pattern, d.types, d.overrides, d.sessions)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StatsUiState())
 
-    fun setMode(mode: StatsMode) {
-        selectedMode.value = mode
+    fun setPeriodType(type: StatsPeriodType) {
+        selection.value = run {
+            val current = selection.value
+            if (type == StatsPeriodType.CUSTOM &&
+                (current.customFrom == null || current.customTo == null)
+            ) {
+                val period = StatsPeriods.periodOf(current)
+                current.copy(
+                    type = type,
+                    customFrom = period.startDate,
+                    customTo = period.endDateExclusive.minusDays(1)
+                )
+            } else {
+                current.copy(type = type)
+            }
+        }
+    }
+
+    fun setCustomRange(from: LocalDate, to: LocalDate) {
+        val period = StatsPeriods.custom(from, to)
+        selection.value = selection.value.copy(
+            type = StatsPeriodType.CUSTOM,
+            anchorDate = period.startDate,
+            customFrom = period.startDate,
+            customTo = period.endDateExclusive.minusDays(1)
+        )
     }
 
     /** Клик по столбцу гистограммы: показываем статистику выбранного месяца. */
     fun selectMonth(month: YearMonth) {
-        selectedMonth.value = month
-        selectedMode.value = StatsMode.MONTH
+        selection.value = selection.value.copy(
+            type = StatsPeriodType.MONTH,
+            anchorDate = month.atDay(1)
+        )
     }
 
-    fun previousMonth() {
-        if (selectedMode.value == StatsMode.YEAR) {
-            selectedMonth.value = selectedMonth.value.minusYears(1)
-        } else {
-            selectedMonth.value = selectedMonth.value.minusMonths(1)
-        }
+    fun previousPeriod() {
+        selection.value = StatsPeriods.shift(selection.value, -1)
     }
 
-    fun nextMonth() {
-        if (selectedMode.value == StatsMode.YEAR) {
-            selectedMonth.value = selectedMonth.value.plusYears(1)
-        } else {
-            selectedMonth.value = selectedMonth.value.plusMonths(1)
-        }
+    fun nextPeriod() {
+        selection.value = StatsPeriods.shift(selection.value, 1)
     }
 
     private fun buildUiState(
-        month: YearMonth,
-        mode: StatsMode,
+        selection: StatsPeriodSelection,
         profile: ProfileEntity?,
         settings: ProfileSettingsEntity?,
         pattern: ShiftPatternEntity?,
         types: List<ShiftTypeEntity>,
-        overrides: List<DayEntryEntity>
+        overrides: List<DayEntryEntity>,
+        sessions: List<SessionHistoryEntity>
     ): StatsUiState {
         if (profile == null || pattern == null) return StatsUiState(isLoading = true)
 
@@ -181,16 +216,19 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         val shiftTypes = types.map { it.toDomain() }
         val ovs = overrides.map { it.toDomain() }
 
-        val isYear = mode == StatsMode.YEAR
-        val period = if (isYear) {
-            StatsPeriod(
-                LocalDate.of(month.year, 1, 1),
-                LocalDate.of(month.year + 1, 1, 1)
-            )
-        } else {
-            StatsPeriod(month.atDay(1), month.plusMonths(1).atDay(1))
-        }
+        val periodType = selection.type
+        val isYear = periodType == StatsPeriodType.YEAR
+        val period = StatsPeriods.periodOf(selection)
+        val month = YearMonth.from(selection.anchorDate)
         val result = StatsCalculator.calculateStats(period, p, shiftTypes, pat, ovs, s)
+        val planFact = StatsCalculator.calculatePlanFact(
+            period = period,
+            profile = p,
+            shiftTypes = shiftTypes,
+            pattern = pat,
+            overrides = ovs,
+            sessions = sessions.map { it.toCompletedSession() }
+        )
 
         // Разбивка по категориям: прогоняем калькулятор с одним типом за раз.
         // Показываем только реально используемые оплачиваемые типы смен —
@@ -260,8 +298,8 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Прогноз на следующий месяц (только для месячного режима)
-        val forecast = if (isYear) null else ForecastCalculator.forecastNextMonth(
+        // Прогноз на следующий месяц (только для периода «Месяц»)
+        val forecast = if (periodType != StatsPeriodType.MONTH) null else ForecastCalculator.forecastNextMonth(
             profile = p,
             settings = s,
             pattern = pat,
@@ -271,7 +309,11 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         )
         return StatsUiState(
             isLoading = false,
-            mode = mode,
+            periodType = periodType,
+            periodStart = period.startDate,
+            periodEndInclusive = period.endDateExclusive.minusDays(1),
+            customFrom = selection.customFrom,
+            customTo = selection.customTo,
             month = month,
             year = month.year,
             currency = s?.currencySymbol ?: "₽",
@@ -286,6 +328,7 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
             forecastNetPay = forecast?.netPay ?: 0.0,
             forecastMonth = forecast?.let { month.plusMonths(1).month },
             monthlyShifts = monthlyShifts,
+            planFact = planFact,
             taxPercent = s?.taxPercent ?: 13.0
         )
     }
@@ -499,5 +542,13 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
         customStartTime = customStartTime, customEndTime = customEndTime,
         manualAlarmTime = manualAlarmTime, customPayAmount = customPayAmount,
         breakMinutes = breakMinutes
+    )
+
+    private fun SessionHistoryEntity.toCompletedSession() = CompletedSession(
+        dateUtc = dateUtc,
+        shiftTypeId = shiftTypeId,
+        entryId = entryId,
+        plannedMinutes = plannedMinutes,
+        workedMinutes = workedMinutes
     )
 }

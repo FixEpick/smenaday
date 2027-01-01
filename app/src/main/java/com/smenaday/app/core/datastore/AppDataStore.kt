@@ -17,6 +17,9 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 enum class AppLanguage { SYSTEM, RU, EN }
 
+/** Режим отображения календаря: месяц или неделя. */
+enum class CalendarViewMode { MONTH, WEEK }
+
 data class UiSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
@@ -24,7 +27,9 @@ data class UiSettings(
     /** id профиля-оверлея в календаре; null — наложение выключено. */
     val overlayProfileId: Long? = null,
     /** id активного профиля; null — берется первый существующий профиль. */
-    val activeProfileId: Long? = null
+    val activeProfileId: Long? = null,
+    /** Месяц или неделя в календаре. */
+    val viewMode: CalendarViewMode = CalendarViewMode.MONTH
 )
 
 object UiSettingsKeys {
@@ -33,6 +38,7 @@ object UiSettingsKeys {
     val APP_LANGUAGE = stringPreferencesKey("app_language")
     val OVERLAY_PROFILE_ID = longPreferencesKey("overlay_profile_id")
     val ACTIVE_PROFILE_ID = longPreferencesKey("active_profile_id")
+    val VIEW_MODE = stringPreferencesKey("calendar_view_mode")
 }
 
 class UiSettingsRepository(private val context: Context) {
@@ -47,7 +53,10 @@ class UiSettingsRepository(private val context: Context) {
                 ?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() }
                 ?: AppLanguage.SYSTEM,
             overlayProfileId = prefs[UiSettingsKeys.OVERLAY_PROFILE_ID],
-            activeProfileId = prefs[UiSettingsKeys.ACTIVE_PROFILE_ID]
+            activeProfileId = prefs[UiSettingsKeys.ACTIVE_PROFILE_ID],
+            viewMode = prefs[UiSettingsKeys.VIEW_MODE]
+                ?.let { runCatching { CalendarViewMode.valueOf(it) }.getOrNull() }
+                ?: CalendarViewMode.MONTH
         )
     }
 
@@ -75,5 +84,9 @@ class UiSettingsRepository(private val context: Context) {
             if (profileId == null) it.remove(UiSettingsKeys.ACTIVE_PROFILE_ID)
             else it[UiSettingsKeys.ACTIVE_PROFILE_ID] = profileId
         }
+    }
+
+    suspend fun setViewMode(mode: CalendarViewMode) {
+        context.dataStore.edit { it[UiSettingsKeys.VIEW_MODE] = mode.name }
     }
 }

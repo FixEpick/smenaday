@@ -55,6 +55,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.smenaday.app.R
+import com.smenaday.app.core.datastore.CalendarViewMode
 import com.smenaday.app.core.export.PdfSharer
 import com.smenaday.app.ui.feature.calendar.components.DayBottomSheet
 import com.smenaday.app.ui.util.monthTitle
@@ -95,6 +96,8 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
     val activeSession by viewModel.activeSession.collectAsState()
     val multiSelect by viewModel.multiSelect.collectAsState()
     val selectedDates by viewModel.selectedDates.collectAsState()
+    val viewMode by viewModel.viewMode.collectAsState()
+    val currentWeekStart by viewModel.currentWeekStart.collectAsState()
     var showProfilesSheet by remember { mutableStateOf(false) }
     var showApplyTypeDialog by remember { mutableStateOf(false) }
 
@@ -190,6 +193,7 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
             val clamped = monthIndex.coerceIn(0, MONTH_COUNT - 1)
             listState.scrollToItem(clamped * 2)
             viewModel.setCurrentMonth(targetMonth)
+            viewModel.setCurrentWeek(weekStartOf(date))
             viewModel.openDaySheet(date)
             viewModel.consumeOpenDateRequest()
         }
@@ -218,7 +222,11 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = monthTitle(visibleMonth, LocalConfiguration.current.locales[0]),
+                text = if (viewMode == CalendarViewMode.MONTH) {
+                    monthTitle(visibleMonth, LocalConfiguration.current.locales[0])
+                } else {
+                    stringResource(R.string.calendar_view_week)
+                },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -237,7 +245,11 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
             TextButton(
                 onClick = {
                     viewModel.selectToday()
-                    coroutineScope.launch { listState.animateScrollToItem(CURRENT_HEADER_INDEX) }
+                    if (viewMode == CalendarViewMode.MONTH) {
+                        coroutineScope.launch {
+                            listState.animateScrollToItem(CURRENT_HEADER_INDEX)
+                        }
+                    }
                 },
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
             ) {
@@ -248,42 +260,44 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            // PDF: «Поделиться» (мессенджеры) или «Сохранить в файл»
-            Box {
-                IconButton(
-                    onClick = { showPdfMenu = true },
-                    enabled = !pdfExporting
-                ) {
-                    if (pdfExporting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp
+            // PDF месяца доступен в месячном виде (в недельном скрыт)
+            if (viewMode == CalendarViewMode.MONTH) {
+                Box {
+                    IconButton(
+                        onClick = { showPdfMenu = true },
+                        enabled = !pdfExporting
+                    ) {
+                        if (pdfExporting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(R.drawable.ic_print),
+                                contentDescription = stringResource(R.string.export_pdf)
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = showPdfMenu,
+                        onDismissRequest = { showPdfMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.share_pdf)) },
+                            onClick = {
+                                showPdfMenu = false
+                                exportPdf(share = true)
+                            }
                         )
-                    } else {
-                        Icon(
-                            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_print),
-                            contentDescription = stringResource(R.string.export_pdf)
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.save_pdf)) },
+                            onClick = {
+                                showPdfMenu = false
+                                exportPdf(share = false)
+                            }
                         )
                     }
-                }
-                DropdownMenu(
-                    expanded = showPdfMenu,
-                    onDismissRequest = { showPdfMenu = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.share_pdf)) },
-                        onClick = {
-                            showPdfMenu = false
-                            exportPdf(share = true)
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.save_pdf)) },
-                        onClick = {
-                            showPdfMenu = false
-                            exportPdf(share = false)
-                        }
-                    )
                 }
             }
             IconButton(onClick = { showProfilesSheet = true }) {
@@ -293,6 +307,15 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
                 )
             }
         }
+
+        // Переключатель «Месяц | Неделя» в шапке календаря
+        CalendarViewSwitcher(
+            selected = viewMode,
+            onSelect = viewModel::setViewMode,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp)
+        )
 
         // Текущая и следующая смена
         Card(
@@ -410,29 +433,40 @@ fun CalendarScreen(viewModel: CalendarViewModel, openDate: LocalDate? = null) {
             }
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
-                // Вертикальный список месяцев: -36 … +18 от текущего
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    repeat(MONTH_COUNT) { index ->
-                        val yearMonth = baseMonth.plusMonths((index - MONTHS_PAST).toLong())
-                        // Стабильный ключ: год * 12 + месяц (не зависит от позиции в списке)
-                        val monthKey = yearMonth.year * 12 + yearMonth.monthValue
-                        stickyHeader(key = "month_header_$monthKey") {
-                            MonthHeader(yearMonth)
-                        }
-                        item(key = "month_grid_$monthKey") {
-                            MonthGrid(
-                                yearMonth = yearMonth,
-                                cache = cache!!,
-                                overlay = overlayCache,
-                                viewModel = viewModel,
-                                today = today,
-                                selectedDates = selectedDates
-                            )
+                if (viewMode == CalendarViewMode.MONTH) {
+                    // Вертикальный список месяцев: -36 … +18 от текущего
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        repeat(MONTH_COUNT) { index ->
+                            val yearMonth = baseMonth.plusMonths((index - MONTHS_PAST).toLong())
+                            // Стабильный ключ: год * 12 + месяц (не зависит от позиции в списке)
+                            val monthKey = yearMonth.year * 12 + yearMonth.monthValue
+                            stickyHeader(key = "month_header_$monthKey") {
+                                MonthHeader(yearMonth)
+                            }
+                            item(key = "month_grid_$monthKey") {
+                                MonthGrid(
+                                    yearMonth = yearMonth,
+                                    cache = cache!!,
+                                    overlay = overlayCache,
+                                    viewModel = viewModel,
+                                    today = today,
+                                    selectedDates = selectedDates
+                                )
+                            }
                         }
                     }
+                } else {
+                    WeekCalendarContent(
+                        cache = cache!!,
+                        viewModel = viewModel,
+                        today = today,
+                        selectedDates = selectedDates,
+                        currentWeekStart = currentWeekStart,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
                 // Нижняя панель режима мультивыбора дней (long-press по ячейке)
                 if (multiSelect) {

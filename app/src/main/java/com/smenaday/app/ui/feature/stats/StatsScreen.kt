@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalLayoutApi::class)
-
 package com.smenaday.app.ui.feature.stats
 
 import android.app.Activity
@@ -15,8 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -75,9 +71,12 @@ import com.smenaday.app.core.export.PdfSharer
 import com.smenaday.app.core.model.PayMethod
 import com.smenaday.app.core.model.ShiftCategory
 import com.smenaday.app.ui.theme.ShiftColors
+import com.smenaday.app.core.domain.StatsPeriodType
+import com.smenaday.app.ui.util.dateRangeTitle
 import com.smenaday.app.ui.util.formatMoney
 import com.smenaday.app.ui.util.monthNameOblique
 import com.smenaday.app.ui.util.monthTitle
+import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -92,11 +91,24 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
     var pdfExporting by remember { mutableStateOf(false) }
     // Подсказка по плиткам «Ночные»/«Переработка»
     var infoTile by remember { mutableStateOf<String?>(null) }
-    val pdfFileName = if (state.mode == StatsMode.YEAR) {
+    var pickerTarget by remember { mutableStateOf<CustomBound?>(null) }
+    val locale = LocalConfiguration.current.locales[0]
+    val canExportPdf = state.periodType == StatsPeriodType.MONTH ||
+        state.periodType == StatsPeriodType.YEAR
+    val pdfFileName = if (state.periodType == StatsPeriodType.YEAR) {
         "smenaday_year_${state.year}.pdf"
     } else {
         val m = state.month
         "smenaday_${m?.year}_${m?.monthValue?.toString()?.padStart(2, '0')}.pdf"
+    }
+    val periodTitle = when (state.periodType) {
+        StatsPeriodType.YEAR -> state.year.toString()
+        StatsPeriodType.MONTH -> state.month?.let { monthTitle(it, locale) } ?: " "
+        else -> {
+            val from = state.periodStart
+            val to = state.periodEndInclusive
+            if (from != null && to != null) dateRangeTitle(from, to, locale) else " "
+        }
     }
 
     // Экспорт PDF: год — отчёт по месяцам, месяц — календарь месяца
@@ -105,10 +117,10 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val bytes = if (state.mode == StatsMode.YEAR) {
-                    viewModel.exportYearPdf(state.year)
-                } else {
-                    state.month?.let { viewModel.exportMonthPdf(it) }
+                val bytes = when (state.periodType) {
+                    StatsPeriodType.YEAR -> viewModel.exportYearPdf(state.year)
+                    StatsPeriodType.MONTH -> state.month?.let { viewModel.exportMonthPdf(it) }
+                    else -> null
                 }
                 val ok = bytes != null && runCatching {
                     context.contentResolver.openOutputStream(uri)?.use {
@@ -136,15 +148,14 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { viewModel.previousMonth() }) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.prev_month))
+            IconButton(onClick = { viewModel.previousPeriod() }) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = stringResource(R.string.stats_period_prev)
+                )
             }
             Text(
-                text = if (state.mode == StatsMode.YEAR) {
-                    state.year.toString()
-                } else {
-                    state.month?.let { monthTitle(it, LocalConfiguration.current.locales[0]) } ?: " "
-                },
+                text = periodTitle,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -157,36 +168,40 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
-            IconButton(onClick = { viewModel.nextMonth() }) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.next_month))
+            IconButton(onClick = { viewModel.nextPeriod() }) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = stringResource(R.string.stats_period_next)
+                )
             }
         }
 
-        // Режим Месяц/Год + кнопка PDF (в обоих режимах).
-        // FlowRow: при крупном шрифте и узком экране блок PDF переносится на строку ниже
-        FlowRow(
+        // Выбор типа периода: неделя, 1–15, 16–конец, месяц, год, свой диапазон
+        StatsPeriodTypeSelector(
+            selected = state.periodType,
+            onSelect = viewModel::setPeriodType,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+                .padding(horizontal = 16.dp)
+        )
+
+        if (state.periodType == StatsPeriodType.CUSTOM) {
+            StatsCustomRangeRow(
+                from = state.customFrom,
+                to = state.customTo,
+                onPickFrom = { pickerTarget = CustomBound.FROM },
+                onPickTo = { pickerTarget = CustomBound.TO },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+
+        // PDF доступен только для существующих экспортёров: месяц и год
+        if (canExportPdf) {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(2.dp)
-            ) {
-                ChartModeButton(
-                    label = stringResource(R.string.stats_mode_month),
-                    selected = state.mode == StatsMode.MONTH
-                ) { viewModel.setMode(StatsMode.MONTH) }
-                ChartModeButton(
-                    label = stringResource(R.string.stats_mode_year),
-                    selected = state.mode == StatsMode.YEAR
-                ) { viewModel.setMode(StatsMode.YEAR) }
-            }
-            Row(
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Быстрый шаринг: сгенерировать PDF и открыть меню «Поделиться»
@@ -194,10 +209,11 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                     onClick = {
                         scope.launch {
                             pdfExporting = true
-                            val bytes = if (state.mode == StatsMode.YEAR) {
-                                viewModel.exportYearPdf(state.year)
-                            } else {
-                                state.month?.let { viewModel.exportMonthPdf(it) }
+                            val bytes = when (state.periodType) {
+                                StatsPeriodType.YEAR -> viewModel.exportYearPdf(state.year)
+                                StatsPeriodType.MONTH ->
+                                    state.month?.let { viewModel.exportMonthPdf(it) }
+                                else -> null
                             }
                             pdfExporting = false
                             if (bytes != null) {
@@ -320,6 +336,11 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 }
             }
 
+            // План / факт: часы, рабочие дни, дельта и краткая разбивка по категориям
+            item {
+                StatsPlanFactCard(planFact = state.planFact)
+            }
+
             // Разбивка по типам смен
             if (state.categories.isNotEmpty()) {
                 item {
@@ -335,8 +356,8 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
                 }
             }
 
-            // Прогноз (только месячный режим)
-            if (state.mode == StatsMode.MONTH) {
+            // Прогноз (только период «Месяц»)
+            if (state.periodType == StatsPeriodType.MONTH) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -403,7 +424,34 @@ fun StatsScreen(viewModel: StatsViewModel = viewModel()) {
             }
         )
     }
+
+    // Выбор границ произвольного периода
+    pickerTarget?.let { target ->
+        val initial = when (target) {
+            CustomBound.FROM -> state.customFrom ?: state.periodStart ?: LocalDate.now()
+            CustomBound.TO -> state.customTo ?: state.periodEndInclusive ?: LocalDate.now()
+        }
+        StatsDatePickerDialog(
+            initial = initial,
+            onPicked = { picked ->
+                when (target) {
+                    CustomBound.FROM -> viewModel.setCustomRange(
+                        picked,
+                        state.customTo ?: picked
+                    )
+                    CustomBound.TO -> viewModel.setCustomRange(
+                        state.customFrom ?: picked,
+                        picked
+                    )
+                }
+            },
+            onDismiss = { pickerTarget = null }
+        )
+    }
 }
+
+/** Какая граница произвольного периода выбирается в календаре. */
+private enum class CustomBound { FROM, TO }
 
 /** Столбчатая диаграмма по месяцам: смены или заработок. */
 @Composable

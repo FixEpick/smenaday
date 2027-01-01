@@ -301,6 +301,48 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate10To11_createsSessionHistoryTable() {
+        // v10: таблицы истории завершённых сессий таймера ещё нет
+        helper.createDatabase(TEST_DB, 10).apply {
+            execSQL(
+                "INSERT INTO profiles (id, externalId, name, isOwn, color, createdAt, updatedAt, deviceId) " +
+                    "VALUES (1, 'ext', 'Test', 1, '#FF0000', 0, 0, 'dev')"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(
+            TEST_DB, 11, true, AppDatabase.MIGRATION_10_11
+        )
+
+        db.query("SELECT COUNT(*) FROM session_history").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        db.execSQL(
+            "INSERT INTO session_history " +
+                "(profileId, dateUtc, shiftTypeId, entryId, startedAt, endedAt, " +
+                "pausedTotalMs, breakMinutes, plannedMinutes, workedMinutes) " +
+                "VALUES (1, 1700000000000, NULL, NULL, 1000, 2000, 0, 30, 480, 450)"
+        )
+        db.query(
+            "SELECT plannedMinutes, workedMinutes FROM session_history " +
+                "WHERE profileId = 1"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(480, c.getInt(0))
+            assertEquals(450, c.getInt(1))
+        }
+        // Удаление профиля каскадно удаляет историю сессий
+        db.execSQL("DELETE FROM profiles WHERE id = 1")
+        db.query("SELECT COUNT(*) FROM session_history").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        db.close()
+    }
+
+    @Test
     fun migrate9To10_preservesOverridesAsEntries() {
         helper.createDatabase(TEST_DB, 9).apply {
             execSQL(

@@ -111,6 +111,13 @@
     <string name="shift_meta_sep">" · "</string>
     <string name="time_range_compact">%1$s–%2$s</string>
 
+    <!-- Calendar view modes / week view -->
+    <string name="calendar_view_month">Месяц</string>
+    <string name="calendar_view_week">Неделя</string>
+    <string name="week_range">%1$s – %2$s</string>
+    <string name="week_prev">Предыдущая неделя</string>
+    <string name="week_next">Следующая неделя</string>
+
     <!-- Weekdays -->
 
     <!-- Day bottom sheet -->
@@ -279,8 +286,23 @@
     <string name="shortcut_today">Сегодня</string>
     <string name="shortcut_stats">Статистика</string>
     <string name="shortcut_settings">Настройки</string>
+    <string name="stats_plan_fact_title">План / Факт</string>
+    <string name="stats_plan">План</string>
+    <string name="stats_fact">Факт</string>
+    <string name="stats_delta">Отклонение</string>
+    <string name="stats_hours_format">%1$s ч</string>
+    <string name="stats_days_format">%1$s дн.</string>
+    <string name="stats_plan_fact_category_value">%1$s → %2$s</string>
+    <string name="stats_mode_week">Неделя</string>
+    <string name="stats_mode_half1">1–15</string>
+    <string name="stats_mode_half2">16–конец</string>
     <string name="stats_mode_month">Месяц</string>
     <string name="stats_mode_year">Год</string>
+    <string name="stats_mode_custom">Диапазон</string>
+    <string name="stats_custom_from">С: %1$s</string>
+    <string name="stats_custom_to">По: %1$s</string>
+    <string name="stats_period_prev">Предыдущий период</string>
+    <string name="stats_period_next">Следующий период</string>
     <string name="download_pdf">Скачать PDF</string>
     <string name="pdf_year_title">Годовой отчет: %1$d</string>
     <string name="pdf_col_month">Месяц</string>

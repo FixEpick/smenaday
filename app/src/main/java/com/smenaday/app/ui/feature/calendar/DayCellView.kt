@@ -65,7 +65,7 @@ internal fun DayCellView(
     cell: DayCell,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null
 ) {
     val background = dayCellBackground(cell)
@@ -82,7 +82,7 @@ internal fun DayCellView(
             // «Сегодня» / выбранный день — обводка поверх фона (после clip/background)
             .cellBorder(cell.isToday, selected)
             .then(
-                if (cell.inCurrentMonth) {
+                if (cell.inCurrentMonth && onClick != null) {
                     Modifier
                         .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                         .testTag("calendar_day_cell")

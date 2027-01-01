@@ -14,6 +14,7 @@ import com.smenaday.app.core.database.entity.ReminderEntity
 import com.smenaday.app.core.database.entity.ShiftPatternEntity
 import com.smenaday.app.R
 import com.smenaday.app.core.database.entity.ShiftTypeEntity
+import com.smenaday.app.core.datastore.CalendarViewMode
 import com.smenaday.app.core.datastore.UiSettingsRepository
 import com.smenaday.app.core.datastore.activeProfileFlow
 import com.smenaday.app.core.domain.CurrentShiftResolver
@@ -243,6 +244,15 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     private val currentMonthRef = MutableStateFlow(YearMonth.now())
 
+    /** Выбранный режим календаря (месяц/неделя) из DataStore. */
+    val viewMode: StateFlow<CalendarViewMode> = uiSettingsRepository.settings
+        .map { it.viewMode }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CalendarViewMode.MONTH)
+
+    /** Начало (понедельник) текущей отображаемой недели. */
+    private val _currentWeekStart = MutableStateFlow(weekStartOf(LocalDate.now()))
+    val currentWeekStart: StateFlow<LocalDate> = _currentWeekStart
+
     private val remindersFlow = profileFlow.flatMapLatest { p ->
         if (p == null) flowOf(emptyList())
         else db.reminderDao().getByProfileId(p.id)
@@ -380,6 +390,20 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         currentMonth.value = yearMonth
     }
 
+    /** Переключение «Месяц | Неделя»: сохраняем в DataStore и выходим из мультивыбора. */
+    fun setViewMode(mode: CalendarViewMode) {
+        if (viewMode.value == mode) return
+        onSelectionDone()
+        if (mode == CalendarViewMode.WEEK) _currentWeekStart.value = weekStartOf(_today.value)
+        viewModelScope.launch { uiSettingsRepository.setViewMode(mode) }
+    }
+
+    /** Пейджер недель сообщает свою неделю, чтобы «Сегодня» могла вернуть назад. */
+    fun setCurrentWeek(weekStart: LocalDate) {
+        val normalized = weekStartOf(weekStart)
+        if (_currentWeekStart.value != normalized) _currentWeekStart.value = normalized
+    }
+
     // ---------- Таймер смены (clock-in / пауза / clock-out) ----------
 
     private val timeTrackRepository = TimeTrackRepository(application)
@@ -420,7 +444,9 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     fun selectToday() {
         refreshToday()
+        val now = LocalDate.now()
         currentMonth.value = YearMonth.now()
+        _currentWeekStart.value = weekStartOf(now)
     }
 
     /** Позиция скролла списка месяцев (восстановление при возврате на экран). */

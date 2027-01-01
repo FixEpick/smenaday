@@ -4,8 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.smenaday.app.R
 import com.smenaday.app.core.model.ShiftCategory
+import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -17,6 +19,23 @@ fun monthTitle(month: YearMonth, locale: Locale): String {
         month.month.getDisplayName(TextStyle.FULL, locale)
     }
     return "$name ${month.year}"
+}
+
+/** Компактный заголовок диапазона дат: «1–15 февр. 2025», «28 янв. – 3 февр. 2025». */
+fun dateRangeTitle(from: LocalDate, to: LocalDate, locale: Locale): String {
+    val start = if (from.isAfter(to)) to else from
+    val end = if (from.isAfter(to)) from else to
+    val fullEnd = end.format(DateTimeFormatter.ofPattern("d MMM yyyy", locale))
+    if (start == end) return start.format(DateTimeFormatter.ofPattern("d MMM yyyy", locale))
+    val startText = when {
+        start.year != end.year ->
+            start.format(DateTimeFormatter.ofPattern("d MMM yyyy", locale))
+        start.month == end.month ->
+            start.format(DateTimeFormatter.ofPattern("d", locale))
+        else ->
+            start.format(DateTimeFormatter.ofPattern("d MMM", locale))
+    }
+    return "$startText – $fullEnd"
 }
 
 /** Название месяца для фраз вида "на январь" / "for January". */
